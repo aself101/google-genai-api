@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | v0.2.0 (built on branch `release/4.0`; free probes and paid live battery run 2026-12-13; consumer-validate run #1 folded) |
+| Version | v0.2.1 (built on branch `release/4.0`; free probes and paid live battery run 2026-12-13; consumer-validate run #1 folded) |
 | Date | 2026-12-13 |
 | Target repo | `misc/npm-packages/google-genai-api`, branch `release/4.0` |
 | From → To | 3.0.0 (`099dd73`, published 2026-11-08) → 4.0.0 |
@@ -86,7 +86,7 @@ The chat stays because it is Google's documented `generateContent` pattern and w
 - `interactions.create` with `retries: { strategy: 'none' }` (3.0 D22; negative control: without it, one 503 made 5 calls), and `timeout_ms` defaulting to `IMAGE_INTERACTION_TIMEOUT_MS` (10 min; Google advises ≥ 300 s for layers, 4K/8K and SVG).
 - An interaction that is not `completed`, or that completed without an image, throws with `interactionId`. This differs from `generateWithGemini`, which returns an image-less response with a warning (a 1.x contract). The Interactions path has no such contract, and Omni's precedent is to throw.
 - The wire names come from Google's Interactions image guide and SDK 3.9's types: `response_format{type:'image', aspect_ratio, image_size, background, mime_type}`, `generation_config{thinking_level, image_config.task}`, input `annotations[{type:'image_metadata', reference_type}]`, and `tools[{type:'google_search', search_types:['web_search','image_search']}]`. Enum values are lowercase; the package's own params keep the `generateContent` spelling and are converted. Media come before the text, as in Google's examples.
-- Result: `{ interactionId, model, status, images, text?, raw }`. `images` is every image block of the `model_output` steps, in order; `output_image` holds only the last one, which would drop layers. Grounding stays in `raw`.
+- Result: `{ interactionId, model, status, images, text?, sources?, searchQueries?, searchSuggestions?, raw }`. `images` is every image block of the `model_output` steps, in order; `output_image` holds only the last one, which would drop layers. Grounding (live R8): the steps carry the queries and a Search Suggestions HTML chip, but no `url_citation` annotations for image output. So linked sources are a `generateWithGemini` feature, and `sources` stays for when Google adds them.
 
 Interactions-only rules: `outputMimeType` (shape `image/*`); `TRANSPARENT` + `image/jpeg` (capability, from Google's table); `UPSCALE` needs no input image with `previousInteractionId` (Google: "from the request or else the previous model turn"); `SVG_LAYERING` refused with `previousInteractionId` (single turn). CLI: `--interactions`, `--image-previous <id>` (implies it), `--image-mime`; with `--chat`, each prompt continues the previous prompt's id.
 
@@ -144,5 +144,6 @@ WARN: gate min 74 (bored-observer) under 75; average 87. Folded in the same bran
 ## Changelog
 
 - v0.1.0 (2026-12-13): first version, written with the build on `release/4.0`.
+- v0.2.1 (2026-12-13): code-audit run #2 folded. First-turn chat masks refused again (`hasPreviousTurn`); TRANSPARENT+JPEG is a shape rule; the CLI refuses `--chat` SVG before turn 1; an empty `--image-previous` is refused; a failed interaction's id is printed; the original error is logged at debug. R8: Interactions grounding returns no source links.
 - v0.2.0 (2026-12-13): D36 rewritten after Alex's ruling (both ways ship); D41 added (`generateWithInteractions`); Q1, Q2 settled.
 - v0.1.1 (2026-12-13): §7.3 run #1 folded; D40 amended (UPSCALE+prompt is the client's capability rule, not a CLI exit); §1.2 `mask`/`8K` row marked inconclusive (CGC-3).

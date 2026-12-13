@@ -554,12 +554,17 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   if (params.outputMimeType !== undefined && (typeof params.outputMimeType !== 'string' || !IMAGE_MIME_SHAPE.test(params.outputMimeType))) {
     shape('outputMimeType', params.outputMimeType, `Invalid outputMimeType '${String(params.outputMimeType)}': expected e.g. 'image/png'`);
   }
+  if (upper(params.background) === 'TRANSPARENT' && params.outputMimeType === 'image/jpeg') {
+    // Google: TRANSPARENT with image/jpeg returns 400 INVALID_ARGUMENT, for any
+    // model that takes background (image-generation guide), so a shape rule.
+    shape('outputMimeType', params.outputMimeType, "background 'TRANSPARENT' needs PNG output; Google rejects it with outputMimeType 'image/jpeg'");
+  }
   if (params.mask !== undefined) {
     checkImage('mask', params.mask, 'The mask');
     // In a chat, or continuing an interaction, the previous turn's image can be
     // the base: Google accepted a MASK part with no base image in a chat turn
     // (live battery 2026-12-13, B16).
-    if ((params.inputImages ?? []).length === 0 && !params.chat && params.previousInteractionId === undefined) {
+    if ((params.inputImages ?? []).length === 0 && !params.hasPreviousTurn && params.previousInteractionId === undefined) {
       shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages (CLI: the first --input-image), or continue a chat or an interaction whose last image it applies to');
     }
   }
@@ -610,10 +615,6 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   enumCheck('background', constraints.backgrounds);
   enumCheck('task', constraints.tasks);
   enumCheck('thinkingLevel', constraints.thinkingLevels);
-  if (upper(params.background) === 'TRANSPARENT' && params.outputMimeType === 'image/jpeg') {
-    // Google: TRANSPARENT with image/jpeg returns 400 INVALID_ARGUMENT (image-generation guide).
-    cap('outputMimeType', params.outputMimeType, "background 'TRANSPARENT' needs PNG output; Google rejects it with outputMimeType 'image/jpeg'", ['image/png']);
-  }
 
   if (Array.isArray(params.googleSearch)) {
     for (const t of params.googleSearch) {

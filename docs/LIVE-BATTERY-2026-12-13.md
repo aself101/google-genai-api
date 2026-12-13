@@ -2,7 +2,7 @@
 
 Run through `dist/`, the built package, on branch `release/4.0`, with one key (US region, prepay billing). Script: `scripts/live-battery-4.0.mjs`. Raw record: [`specs/live-4.0-2026-12-13.jsonl`](specs/live-4.0-2026-12-13.jsonl). It holds round 1 (B1–B26), round 2 (R1–R7) and the R7 re-run. In round 2's first two rows, the check id was overwritten by the interaction id, a logging bug in the script fixed before the re-run. Budget set by Alex: $5–8. Estimated spend **≈ $2.98** from Google's 2026-12-13 price list; the real figure is on the AI Studio billing page. Before this run, 53 free probes (all refused before generation) settled the per-model rules: [`specs/probes-4.0-2026-12-13.jsonl`](specs/probes-4.0-2026-12-13.jsonl).
 
-**Result: 38 rows (37 checks plus one re-run). 34 passed. B23's refusal was the outcome the package's rule predicts. B21, B24 and the first R7 run are findings 2, 4 and 6 below. Findings 1 and 3 came from checks that passed: Google accepted something the package refused. Five of the six findings changed the package before release.**
+**Result (before R8): 38 rows (37 checks plus one re-run). 34 passed. B23's refusal was the outcome the package's rule predicts. B21, B24 and the first R7 run are findings 2, 4 and 6 below. Findings 1 and 3 came from checks that passed: Google accepted something the package refused. Five of the six findings changed the package before release.**
 
 ## What passed
 
@@ -30,6 +30,8 @@ Run through `dist/`, the built package, on branch `release/4.0`, with one key (U
 4. **Four Omni reference videos were accepted (B24)**, against the guide's "up to 3". **Not changed:** the documented ceiling stays as the capability rule, because it is what Google says it supports and the guide warns that multi-video prompting degrades output. `capabilityValidation: 'warn'` sends more.
 5. **Two references at 12 s are refused, but only after ~31 s of server time (B23)**, with a generic "Request contains an invalid argument". The package's rule (1 reference over 10 s) catches this before the network; without the rule, that attempt may be billed.
 6. **The CLI printed the interaction id inside parentheses (R7).** A copy of `--image-previous <id>)` keeps the `)` and fails with a 400. The battery's own parser did exactly that. **Changed:** the id ends its line, for images and for Omni.
+
+7. **The Interactions API returns no source links for grounded images (R8, after code-audit run #2).** With `googleSearch: ['web', 'image']`, the steps held `google_search_call` (the queries) and `google_search_result` (only a `search_suggestions` HTML chip). The output carried no `url_citation` annotations, though SDK 3.9 types them. **Changed:** `generateWithInteractions` returns `searchQueries` and `searchSuggestions`, and `sources` only when Google sends citations. The CLI prints the queries and says where source links are not available. For linked sources, use `generateWithGemini` (B12). The first R8 run is recorded as FAIL in the JSONL because its check expected sources. A second, unrecorded run dumped the step shape.
 
 ## Not exercised
 

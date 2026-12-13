@@ -75,12 +75,30 @@ function buildInteractionRequest(model: string, params: ImageInteractionParams):
 }
 
 /** Final images and text from the interaction's `model_output` steps, in order. */
-function readInteractionOutput(interaction: Interaction): { images: ImageInteractionResult['images']; text?: string } {
+function readInteractionOutput(interaction: Interaction): Pick<ImageInteractionResult, 'images' | 'text' | 'sources' | 'searchQueries' | 'searchSuggestions'> {
   const images: ImageInteractionResult['images'] = [];
   const texts: string[] = [];
+  const sources: NonNullable<ImageInteractionResult['sources']> = [];
+  const seen = new Set<string>();
+  const searchQueries: string[] = [];
+  const searchSuggestions: string[] = [];
   for (const step of interaction.steps ?? []) {
+    // Grounding steps (live R8): the queries, and the Search Suggestions HTML.
+    const raw = step as { type: string; arguments?: { queries?: unknown }; result?: Array<{ search_suggestions?: unknown }> };
+    if (raw.type === 'google_search_call' && Array.isArray(raw.arguments?.queries)) {
+      for (const q of raw.arguments.queries) if (typeof q === 'string') searchQueries.push(q);
+    }
+    if (raw.type === 'google_search_result' && Array.isArray(raw.result)) {
+      for (const r of raw.result) if (typeof r?.search_suggestions === 'string') searchSuggestions.push(r.search_suggestions);
+    }
     if (step.type !== 'model_output') continue;
     for (const block of step.content ?? []) {
+      // Grounding citations ride on the output blocks as `url_citation` annotations.
+      for (const a of ((block as { annotations?: unknown[] }).annotations ?? []) as Array<{ type?: string; url?: string; title?: string; image_url?: string }>) {
+        if (a?.type !== 'url_citation' || typeof a.url !== 'string' || seen.has(`${a.url}|${a.image_url ?? ''}`)) continue;
+        seen.add(`${a.url}|${a.image_url ?? ''}`);
+        sources.push({ url: a.url, ...(a.title && { title: a.title }), ...(a.image_url && { imageUrl: a.image_url }) });
+      }
       if (block.type === 'image' && typeof block.data === 'string' && block.data !== '') {
         images.push({ mimeType: block.mime_type ?? 'image/png', data: block.data });
       } else if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '') {
@@ -92,7 +110,13 @@ function readInteractionOutput(interaction: Interaction): { images: ImageInterac
   if (images.length === 0 && interaction.output_image?.data) {
     images.push({ mimeType: interaction.output_image.mime_type ?? 'image/png', data: interaction.output_image.data });
   }
-  return { images, ...(texts.length > 0 && { text: texts.join('\n') }) };
+  return {
+    images,
+    ...(texts.length > 0 && { text: texts.join('\n') }),
+    ...(sources.length > 0 && { sources }),
+    ...(searchQueries.length > 0 && { searchQueries }),
+    ...(searchSuggestions.length > 0 && { searchSuggestions }),
+  };
 }
 
 /**
@@ -344,11 +368,15 @@ export class GoogleGenAIAPI {
         retries: { strategy: 'none' },
       });
     } catch (error) {
+      // The SDK's own error, stack included, at debug: in production the
+      // caller gets a redacted copy (D13), and a billed failure should still
+      // be traceable from the logs.
+      this.logger.debug(`Image interaction error (original): ${error instanceof Error && error.stack ? error.stack : errorMessage(error)}`);
       const publicError = toPublicError(error, { surface: 'image' });
       this.logger.error(`Image interaction failed: ${publicError.message}`);
       throw publicError;
     }
-    const { images, text } = readInteractionOutput(interaction);
+    const { images, text, sources, searchQueries, searchSuggestions } = readInteractionOutput(interaction);
     if (interaction.status !== 'completed' || images.length === 0) {
       const detail = interaction.errors?.map((e) => e.message).filter(Boolean).join('; ');
       const error: Error & { interactionId?: string; operationError?: { message?: string } } = new Error(
@@ -362,7 +390,7 @@ export class GoogleGenAIAPI {
       throw toPublicError(error, { surface: 'image' });
     }
     this.logger.info(`Image interaction ${interaction.id} completed (images: ${images.length})`);
-    return { interactionId: interaction.id, model: interaction.model ?? model, status: interaction.status, images, ...(text && { text }), raw: interaction };
+    return { interactionId: interaction.id, model: interaction.model ?? model, status: interaction.status, images, ...(text && { text }), ...(sources && { sources }), ...(searchQueries && { searchQueries }), ...(searchSuggestions && { searchSuggestions }), raw: interaction };
   }
 
   /**
@@ -384,16 +412,20 @@ export class GoogleGenAIAPI {
     // Config is passed per message (the SDK uses a message's config in place
     // of the chat's, not merged with it), so the chat itself carries none.
     const chat = this.client.chats.create({ model });
-    return new GeminiImageChat(model, (params) => this._sendChatTurn(chat, model, params), () => chat.getHistory());
+    return new GeminiImageChat(
+      model,
+      (params) => this._sendChatTurn(chat, model, params, chat.getHistory().some((c) => c.role === 'model')),
+      () => chat.getHistory()
+    );
   }
 
   /**
    * One chat turn, for {@link GeminiImageChat}. Same validation and errors as
    * {@link generateWithGemini}, with the chat-only rules (`chat: true`).
    */
-  private async _sendChatTurn(chat: Chat, model: string, params: GeminiChatSendParams): Promise<GeminiResponse> {
+  private async _sendChatTurn(chat: Chat, model: string, params: GeminiChatSendParams, hasPreviousTurn: boolean): Promise<GeminiResponse> {
     const inputImages = params.inputImages ?? [];
-    this._checkParams(model, { ...params, inputImages, chat: true });
+    this._checkParams(model, { ...params, inputImages, chat: true, hasPreviousTurn });
     this.logger.info(`Chat turn with ${model} (input images: ${inputImages.length}${params.task ? `, task: ${params.task}` : ''})`);
     try {
       const { message, config } = buildRequest(params);
@@ -424,7 +456,7 @@ export class GoogleGenAIAPI {
    * `capabilityValidation`.
    * @private
    */
-  private _checkParams(model: string, params: GeminiGenerateParams & { chat?: boolean; previousInteractionId?: string; outputMimeType?: string }): void {
+  private _checkParams(model: string, params: GeminiGenerateParams & { chat?: boolean; hasPreviousTurn?: boolean; previousInteractionId?: string; outputMimeType?: string }): void {
     // "Known" here means a cataloged IMAGE model (isKnownImageModel), not any key
     // of MODEL_CONSTRAINTS, which also holds the video-understanding model
     // (consumer-validate run #8: gemini-3.8-flash passed silently as an image model).

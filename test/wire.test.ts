@@ -289,6 +289,18 @@ describe('image chat on the wire (spec 4.0 D36)', () => {
     expect(texts).toEqual(['a fox', 'here', 'try again']);
   });
 
+  it('a mask with no image on the FIRST chat turn is refused before the network; on a later turn it is sent (code-audit run #2, live B16)', async () => {
+    const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
+    const mask = { mimeType: 'image/png', data: 'bWFzaw==' };
+    await expect(chat.send({ prompt: 'paint it green', mask })).rejects.toThrow('A mask needs an image to edit');
+    expect(calls).toHaveLength(0);
+    nextResponse = respondJson(200, turn('first', 'S1'));
+    await chat.send({ prompt: 'a mug' });
+    nextResponse = respondJson(200, turn('second', 'S2'));
+    await chat.send({ prompt: 'paint it green', mask });
+    expect(calls[1].body.contents.at(-1).parts[1].imageMetadata).toEqual({ referenceType: 'MASK' });
+  });
+
   it('SVG_LAYERING in a chat is refused before the network (Google: single turn only)', async () => {
     const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
     await expect(chat.send({ prompt: 'poster', task: 'SVG_LAYERING' })).rejects.toThrow('single-turn only');
@@ -369,6 +381,39 @@ describe('image interactions on the wire (spec 4.0 D41)', () => {
     expect(r.interactionId).toBe('v1_img1');
     expect(r.images).toEqual([{ mimeType: 'image/jpeg', data: 'L0' }, { mimeType: 'image/png', data: 'L1' }]);
     expect(r.text).toBe('Here it is');
+  });
+
+  it('url_citation annotations on the output become sources (page url, image url), deduplicated', async () => {
+    const cite = (url: string, image_url?: string) => ({ type: 'url_citation', url, title: 'T', ...(image_url && { image_url }) });
+    nextResponse = respondJson(200, {
+      id: 'v1_g', status: 'completed', model: NB3,
+      steps: [{ type: 'model_output', content: [
+        { type: 'text', text: 'ok', annotations: [cite('https://a.example/page')] },
+        { type: 'image', mime_type: 'image/png', data: 'AAAA', annotations: [cite('https://b.example/p', 'https://b.example/i.jpg'), cite('https://a.example/page')] },
+      ] }],
+    });
+    const r = await api().generateWithInteractions({ model: NB3, prompt: 'x', googleSearch: ['web', 'image'] });
+    expect(r.sources).toEqual([
+      { url: 'https://a.example/page', title: 'T' },
+      { url: 'https://b.example/p', title: 'T', imageUrl: 'https://b.example/i.jpg' },
+    ]);
+  });
+
+  it('grounding steps → searchQueries and searchSuggestions (the shape seen live, R8)', async () => {
+    nextResponse = respondJson(200, {
+      id: 'v1_s', status: 'completed', model: NB3,
+      steps: [
+        { id: 'c1', type: 'google_search_call', arguments: { queries: ['Heliconius timareta'] }, search_type: 'web_search' },
+        { call_id: 'c1', type: 'google_search_result', result: [{ search_suggestions: '<div>chip</div>' }] },
+        { id: 'c2', type: 'google_search_call', search_type: 'image_search' },
+        { call_id: 'c2', type: 'google_search_result' },
+        { type: 'model_output', content: [{ type: 'image', mime_type: 'image/jpeg', data: 'AAAA' }] },
+      ],
+    });
+    const r = await api().generateWithInteractions({ model: NB3, prompt: 'x', googleSearch: ['web', 'image'] });
+    expect(r.searchQueries).toEqual(['Heliconius timareta']);
+    expect(r.searchSuggestions).toEqual(['<div>chip</div>']);
+    expect(r.sources).toBeUndefined();
   });
 
   it('UPSCALE with previousInteractionId needs no input image (Google: images "from the request or else the previous model turn")', async () => {

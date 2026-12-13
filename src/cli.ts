@@ -551,11 +551,12 @@ if (options.video) {
 // capability rule of the models that list UPSCALE (spec 4.0 D34), so
 // --capability-validation warn and uncataloged ids behave as in the library.
 const upscaleMode = Boolean(imageMode && options.task && options.task.toUpperCase() === 'UPSCALE');
-if ((options.interactions || options.imagePrevious || options.imageMime) && !imageMode) {
+const imagePreviousGiven = options.imagePrevious !== undefined;
+if ((options.interactions || imagePreviousGiven || options.imageMime !== undefined) && !imageMode) {
   console.error('Error: --interactions, --image-previous and --image-mime are for image mode (--gemini or --model).\n');
   process.exit(1);
 }
-if (options.imageMime && !options.interactions && !options.imagePrevious) {
+if (options.imageMime !== undefined && !options.interactions && !imagePreviousGiven) {
   console.error('Error: --image-mime needs --interactions (generateContent cannot set the output type).\n');
   process.exit(1);
 }
@@ -956,7 +957,12 @@ async function main(): Promise<void> {
     const mask = options.mask ? await imageToInlineData(options.mask) : undefined;
     // --interactions / --image-previous: the Interactions API, where Google keeps
     // the conversation. With --chat, each prompt continues the previous one's id.
-    const useInteractions = Boolean(options.interactions || options.imagePrevious);
+    const useInteractions = Boolean(options.interactions) || options.imagePrevious !== undefined;
+    // SVG_LAYERING is single-turn: refuse a conversation before turn 1 is billed
+    // (the client only sees it on turn 2, when the previous id is set).
+    if (options.chat && prompts.length > 1 && options.task?.toUpperCase() === 'SVG_LAYERING') {
+      throw new Error("--task SVG_LAYERING is single-turn only; it cannot be used with --chat and several prompts");
+    }
     const chat: GeminiImageChat | undefined = options.chat && !useInteractions ? api.startChat({ model }) : undefined;
     let previousId: string | undefined = options.imagePrevious;
 
@@ -985,9 +991,11 @@ async function main(): Promise<void> {
       let parts: GeminiPart[] = [];
       let response: GeminiResponse = {};
       let interactionId: string | undefined;
+      let interactionSources: Array<{ url: string; imageUrl?: string }> = [];
+      let interactionSearch: { queries?: string[]; suggestions?: string[] } | undefined;
       const sentPrevious = useInteractions ? previousId : undefined;
 
-      const mode = options.task ? options.task.toUpperCase() : turnImages.length > 0 ? 'image-to-image' : chat && i > 0 ? 'edit' : 'text-to-image';
+      const mode = options.task ? options.task.toUpperCase() : turnImages.length > 0 ? 'image-to-image' : (conversation && i > 0) || sentPrevious ? 'edit' : 'text-to-image';
       const spinner = createSpinner(`Generating image with ${model} (${mode})...`);
       spinner.start();
 
@@ -1000,6 +1008,10 @@ async function main(): Promise<void> {
             ...(options.imageMime !== undefined && { outputMimeType: options.imageMime }),
           });
           interactionId = result.interactionId;
+          interactionSources = result.sources ?? [];
+          if (result.searchQueries || result.searchSuggestions) {
+            interactionSearch = { queries: result.searchQueries, suggestions: result.searchSuggestions };
+          }
           if (options.chat) previousId = result.interactionId;
           parts = [
             ...result.images.map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.data })),
@@ -1015,6 +1027,9 @@ async function main(): Promise<void> {
         spinner.stop('✓ Generation complete\n');
       } catch (error) {
         spinner.stop('✗ Generation failed\n');
+        // A failed or image-less interaction may be billed: show its id in every environment.
+        const failedId = (error as { interactionId?: unknown } | null)?.interactionId;
+        if (typeof failedId === 'string') console.error(`  Interaction: ${failedId}`);
         throw error;
       }
 
@@ -1058,8 +1073,10 @@ async function main(): Promise<void> {
       const grounding = response.candidates?.[0]?.groundingMetadata;
       const sources = (grounding?.groundingChunks ?? [])
         .map((c) => c.web?.uri ?? c.image?.sourceUri)
-        .filter((u): u is string => typeof u === 'string');
+        .filter((u): u is string => typeof u === 'string')
+        .concat(interactionSources.map((src) => src.url));
       for (const uri of sources) console.log(`  Source: ${uri}`);
+      if (interactionSearch?.queries) console.log(`  Searched: ${interactionSearch.queries.join('; ')} (the Interactions API returns no source links for images; see the metadata for Google's Search Suggestions)`);
       if (interactionId) {
         console.log(`  Interaction: ${interactionId}`);
         console.log(`  Keep editing it: --image-previous ${interactionId}`);
@@ -1092,6 +1109,8 @@ async function main(): Promise<void> {
         outputs: savedFiles.map((filename) => ({ type: 'image', filename })),
         text: parts.filter((p) => p.type === 'text').map((p) => p.content),
         ...(grounding && { grounding }),
+        ...(interactionSources.length > 0 && { sources: interactionSources }),
+        ...(interactionSearch && { search: interactionSearch }),
       };
 
       await saveMetadata(metadataPath, metadata);

@@ -398,6 +398,27 @@ describe('CLI — image interactions (spec 4.0 D41)', () => {
     expect(second.input).toBe('add a scarf');
   });
 
+  it('--chat --interactions --task SVG_LAYERING with two prompts exits 1 before turn 1 is billed (code-audit run #2)', () => {
+    const r = cli(['--model', 'gemini-nano-banana-3', '--interactions', '--chat', '--task', 'SVG_LAYERING', '--prompt', 'a', '--prompt', 'b']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('single-turn only');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('an empty --image-previous is refused by the client, not silently sent through generateContent (code-audit run #2)', () => {
+    const r = cli(['--gemini', '--image-previous', '', '--prompt', 'x']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('previousInteractionId must be a non-empty string');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('an interaction with no image: exit 1 and its id printed', () => {
+    const none = { json: { id: 'v1_empty', status: 'completed', model: 'gemini-nano-banana-2.1', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'no' }] }] } };
+    const r = cli(['--gemini', '--interactions', '--prompt', 'x'], [none]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Interaction: v1_empty');
+  });
+
   it('--image-mime without --interactions exits 1 before any request', () => {
     const r = cli(['--gemini', '--prompt', 'x', '--image-mime', 'image/png']);
     expect(r.status).toBe(1);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live battery for the 4.0 spec (docs/specs/google-genai-api-4.0-spec-v0_2_0.md §7.2).
+// Live battery for the 4.0 spec (docs/specs/google-genai-api-4.0-spec-v0_2_1.md §7.2).
 // Runs THROUGH dist/ — the built package — so it tests what ships. `npm run build` first.
 //
 // PAID. Settles the [VERIFY] items: Nano Banana 3's background, upscale, SVG, mask,

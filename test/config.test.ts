@@ -395,8 +395,9 @@ describe('Validation Functions', () => {
     });
 
     describe('Interactions-only rules (spec 4.0 D41)', () => {
-      it('TRANSPARENT with image/jpeg output: capability; with image/png: accepted', () => {
-        expect(kinds(NB3, { prompt: 'x', background: 'TRANSPARENT', outputMimeType: 'image/jpeg' })).toContainEqual(['capability', 'outputMimeType']);
+      it('TRANSPARENT with image/jpeg output: shape, for every id; with image/png: accepted', () => {
+        expect(kinds(NB3, { prompt: 'x', background: 'TRANSPARENT', outputMimeType: 'image/jpeg' })).toContainEqual(['shape', 'outputMimeType']);
+        expect(kinds('gemini-9-imaginary', { prompt: 'x', background: 'transparent', outputMimeType: 'image/jpeg' })).toContainEqual(['shape', 'outputMimeType']);
         expect(getModelViolations(NB3, { prompt: 'x', background: 'TRANSPARENT', outputMimeType: 'image/png' })).toEqual([]);
       });
       it('UPSCALE needs input images unless it continues an interaction', () => {
@@ -431,7 +432,9 @@ describe('Validation Functions', () => {
       }
 
       it('a mask with no input image is accepted in a chat or continuing an interaction (live B16: Google takes the previous turn as base)', () => {
-        expect(getModelViolations(NB3, { prompt: 'x', mask: png('m'), chat: true })).toEqual([]);
+        expect(getModelViolations(NB3, { prompt: 'x', mask: png('m'), chat: true, hasPreviousTurn: true })).toEqual([]);
+        // The first turn of a chat has no earlier image to apply it to (code-audit run #2).
+        expect(kinds(NB3, { prompt: 'x', mask: png('m'), chat: true })).toContainEqual(['shape', 'mask']);
         expect(getModelViolations(NB3, { prompt: 'x', mask: png('m'), previousInteractionId: 'v1_a' })).toEqual([]);
       });
 

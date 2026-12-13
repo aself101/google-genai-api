@@ -280,6 +280,20 @@ export interface ImageInteractionResult {
   images: Array<{ mimeType: string; data: string }>;
   /** Text the model returned alongside, if any */
   text?: string;
+  /**
+   * Grounding sources (`googleSearch`): each `url_citation` annotation on the
+   * output. The SDK types them, but for image output Google returned none in
+   * the 2026-12-13 live battery (R8): source links come back on
+   * `generateWithGemini` (`groundingMetadata`), not here.
+   */
+  sources?: Array<{ url: string; title?: string; imageUrl?: string }>;
+  /** Grounding: the queries Google ran (`google_search_call` steps) */
+  searchQueries?: string[];
+  /**
+   * Grounding: Google's "Search Suggestions" chip, as HTML (`google_search_result`
+   * steps). Google's grounding terms require showing it with grounded output.
+   */
+  searchSuggestions?: string[];
   /** The SDK's interaction object as Google returned it (steps, usage, search calls) */
   raw: unknown;
 }
@@ -575,6 +589,8 @@ export interface ModelValidationParams {
   mask?: InlineData;
   /** Set by `GeminiImageChat`: the request is a turn of a chat */
   chat?: boolean;
+  /** Set by `GeminiImageChat`: an earlier turn of this chat holds a model reply */
+  hasPreviousTurn?: boolean;
   /** Interactions only: the interaction this request continues */
   previousInteractionId?: string;
   /** Interactions only: `response_format.mime_type` */

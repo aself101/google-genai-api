@@ -39,3 +39,4 @@
 {"id":"END","status":"DONE","results":9,"spentEstimate":0.721}
 {"id":"R7-cli-interactions","status":"PASS","ms":16387,"exitA":0,"interactionId":"v1_ChdFQTRmYThyMUtjR0wwUEVQdmZ5Q2lBWRIXRUE0ZmE4cjFLY0dMMFBFUHZmeUNpQVk","exitB":0,"stderr":"","spentEstimate":0.067}
 {"id":"END","status":"DONE","results":1,"spentEstimate":0.067}
+{"id":"R8-interactions-grounding","status":"FAIL","ms":15716,"images":1,"sources":0,"stepTypes":["google_search_call","google_search_result","google_search_call","google_search_result","thought","model_output"],"annTypes":[],"spentEstimate":0.034}
