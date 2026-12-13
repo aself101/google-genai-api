@@ -13,7 +13,8 @@
  *   google-genai --omni --prompt "waves at dusk" --omni-resolution 1080p
  *
  * Image models (current only; any other id is sent with a warning):
- *   gemini-nano-banana-2.1 (default), gemini-3.1-flash-image, gemini-3.1-flash-lite-image, gemini-3-pro-image
+ *   gemini-nano-banana-2.1 (default), gemini-nano-banana-3, gemini-3.1-flash-image,
+ *   gemini-3.1-flash-lite-image, gemini-3-pro-image
  */
 
 import { Command } from 'commander';
@@ -22,6 +23,7 @@ import {
   extractGeminiParts,
   GoogleGenAIVideoAPI,
 } from './api.js';
+import type { GeminiImageChat } from './api.js';
 import { GoogleGenAIOmniAPI } from './omni-api.js';
 import { errorMessage } from './errors.js';
 import { noOutputReason } from './no-output.js';
@@ -33,6 +35,10 @@ import {
   DEFAULT_OUTPUT_DIR,
   ASPECT_RATIOS,
   IMAGE_SIZES,
+  IMAGE_BACKGROUNDS,
+  IMAGE_TASKS,
+  IMAGE_THINKING_LEVELS,
+  SEARCH_TYPES,
   VIDEO_MIME_TYPES,
   OMNI_MODELS,
   OMNI_ASPECT_RATIOS,
@@ -56,9 +62,11 @@ import fs from 'fs/promises';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import type {
+  GeminiGenerateParams,
   GeminiPart,
   GeminiResponse,
   GoogleGenAIClientOptions,
+  InlineData,
   VideoUploadResult,
   OmniDelivery,
   OmniGenerateParams,
@@ -87,16 +95,25 @@ interface CliOptions {
   inputImage?: string[];
   aspectRatio?: string;
   imageSize?: string;
+  background?: string;
+  task?: string;
+  mask?: string;
+  thinkingLevel?: string;
+  search?: string[];
+  chat?: boolean;
   capabilityValidation?: string;
   inputVideo?: string;
   videoStart?: string;
   videoEnd?: string;
+  videoFps?: string;
+  videoProcessing?: string;
   omniModel?: string;
   omniAspectRatio?: string;
   omniResolution?: string;
   omniDuration?: string;
   omniImage?: string[];
   omniVideo?: string;
+  omniRefVideo?: string[];
   omniPrevious?: string;
   omniTask?: string;
   omniDelivery?: string;
@@ -154,6 +171,46 @@ IMAGE GENERATION (default model: ${DEFAULT_IMAGE_MODEL})
        --aspect-ratio "1:8" \\
        --model gemini-3-pro-image \\
        --capability-validation warn
+
+NANO BANANA 3 (gemini-nano-banana-3; paid tier only)
+
+7a. Transparent PNG (background: AUTO, TRANSPARENT, OPAQUE)
+   $ google-genai --model gemini-nano-banana-3 \\
+       --prompt "A brass compass game icon, crisp edges" \\
+       --background TRANSPARENT
+
+7b. Upscale to 4K (images only: no --prompt; 2K, 4K or 8K)
+   $ google-genai --model gemini-nano-banana-3 --task UPSCALE \\
+       --input-image ./small.jpg --image-size 4K
+
+7c. Layered SVG (saves the .svg and its .png preview)
+   $ google-genai --model gemini-nano-banana-3 --task SVG_LAYERING \\
+       --prompt "A mid-century jazz festival poster" --aspect-ratio 3:4
+
+7d. Mask edit (white = change, black = keep; PNG the size of the image)
+   $ google-genai --model gemini-nano-banana-3 \\
+       --prompt "Replace the mug with a terracotta one" \\
+       --input-image ./photo.png --mask ./mask.png
+
+7e. Layers or cutouts: ask in the prompt; every returned image is saved (_1, _2, ...)
+   $ google-genai --model gemini-nano-banana-3 --thinking-level HIGH \\
+       --prompt "Decompose this image into 3 full-canvas layers: (1) the background, (2) the cat, (3) the title" \\
+       --input-image ./poster.png
+
+7f. Exact pixel size (no --aspect-ratio with it)
+   $ google-genai --model gemini-nano-banana-3 --prompt "A banner" --image-size 1600x400
+
+7g. Grounded in Google Search (web and/or image; sources go to the metadata file)
+   $ google-genai --gemini --search web --search image \\
+       --prompt "A detailed painting of a Timareta butterfly"
+
+MULTI-TURN
+
+7h. Each --prompt is a turn of one conversation (edits the previous image)
+   $ google-genai --gemini --chat \\
+       --prompt "A watercolor fox in a forest" \\
+       --prompt "Give the fox a red scarf" \\
+       --prompt "Now make it winter"
 
 BATCH PROCESSING
 
@@ -214,6 +271,14 @@ VIDEO UNDERSTANDING (${MODELS.GEMINI_VIDEO})
         --input-video ./video.mp4 \\
         --prompt "List the key moments with timestamps"
 
+14a. Long video: let the model navigate it (AGENTIC), or sample frames more slowly
+    $ google-genai --video \\
+        --input-video ./lecture.mp4 \\
+        --prompt "What are the three main arguments?" \\
+        --video-processing AGENTIC
+    $ google-genai --video --input-video ./lecture.mp4 --video-fps 0.5 \\
+        --prompt "Summarize the slides"
+
 14. Multiple analysis prompts (single upload)
     $ google-genai --video \\
         --input-video ./video.mp4 \\
@@ -270,6 +335,11 @@ reference image"). Every run prints its interaction id; pass it to
         --prompt "Make this video anime" \\
         --omni-video ./clip.mp4
 
+21. Reference videos for a new video (up to 3, each up to 3 s; 1 over 10 s)
+    $ google-genai --omni \\
+        --prompt "The dancer from the reference video performs on a rooftop at dusk" \\
+        --omni-ref-video ./dancer.mp4 --omni-duration 8
+
 OMNI MODELS: ${Object.values(OMNI_MODELS).join(', ')}
 OMNI ASPECT RATIOS: ${OMNI_ASPECT_RATIOS.join(', ')}
 OMNI RESOLUTIONS: ${OMNI_RESOLUTIONS.join(', ')} (1080p and 4k are upscaled)
@@ -319,7 +389,17 @@ program
     (value: string, previous: string[] = []) => [...previous, value]
   )
   .option('-a, --aspect-ratio <ratio>', `Aspect ratio, per model (${ASPECT_RATIOS.join(', ')}); omit for the model's default framing`)
-  .option('--image-size <size>', `Output size, per model (${IMAGE_SIZES.join(', ')}; uppercase K)`)
+  .option('--image-size <size>', `Output size, per model (${IMAGE_SIZES.join(', ')}; uppercase K), or <width>x<height> on gemini-nano-banana-3`)
+  .option('--background <mode>', `Background, gemini-nano-banana-3 (${IMAGE_BACKGROUNDS.join(', ')})`)
+  .option('--task <task>', `Image task, gemini-nano-banana-3 (${IMAGE_TASKS.join(', ')}); UPSCALE takes --input-image and no --prompt`)
+  .option('--mask <path>', 'Mask PNG for a hard mask edit (gemini-nano-banana-3): white = change; applies to the first --input-image')
+  .option('--thinking-level <level>', `Thinking level, per model (${IMAGE_THINKING_LEVELS.join(', ')})`)
+  .option(
+    '--search <type>',
+    `Ground in Google Search (${SEARCH_TYPES.join(', ')}; repeatable); sources are written to the metadata file`,
+    (value: string, previous: string[] = []) => [...previous, value]
+  )
+  .option('--chat', 'Send the prompts as turns of one conversation, each editing the last result')
   .option(
     '--capability-validation <mode>',
     "When a known model's constraint table rejects a value: 'error' or 'warn' (log and send anyway)",
@@ -330,7 +410,9 @@ program
 program
   .option('--input-video <path>', 'Path to video file for analysis (with --video)')
   .option('--video-start <offset>', 'Start offset for video clipping (e.g., "30s", "1:30")')
-  .option('--video-end <offset>', 'End offset for video clipping (e.g., "60s", "2:00")');
+  .option('--video-end <offset>', 'End offset for video clipping (e.g., "60s", "2:00")')
+  .option('--video-fps <n>', 'Frames sampled per second, in (0, 24] (default 1)')
+  .option('--video-processing <mode>', "How the model reads the video: STATIC (default) or AGENTIC (long videos)");
 
 // Omni video generation options
 program
@@ -344,6 +426,11 @@ program
     (value: string, previous: string[] = []) => [...previous, value]
   )
   .option('--omni-video <path>', 'Video to edit or extend (uploaded through the Files API; up to 15 s)')
+  .option(
+    '--omni-ref-video <path>',
+    'Reference video for a new video (repeatable, up to 3, each up to 3 s; 1 over 10 s; uploaded through the Files API)',
+    (value: string, previous: string[] = []) => [...previous, value]
+  )
   .option('--omni-previous <id>', 'Interaction id from an earlier run: edit or extend that video')
   .option('--omni-task <task>', `Mode fallback when the prompt does not select it (${OMNI_TASKS.join(', ')})`)
   .option('--omni-delivery <mode>', "'inline' (default) or 'uri' (Google recommends uri over 4 MB)");
@@ -447,8 +534,19 @@ if (options.video) {
   }
 }
 
+// UPSCALE takes images only: the one image mode with no prompt.
+const upscaleMode = Boolean(imageMode && options.task && options.task.toUpperCase() === 'UPSCALE');
+if (upscaleMode && options.prompt && options.prompt.length > 0) {
+  console.error('Error: --task UPSCALE takes images only; Google rejects a prompt with it. Drop --prompt.\n');
+  process.exit(1);
+}
+if (options.chat && !imageMode) {
+  console.error('Error: --chat is for image mode (--gemini or --model).\n');
+  process.exit(1);
+}
+
 // Validate prompt
-if (!options.prompt || options.prompt.length === 0) {
+if (!upscaleMode && (!options.prompt || options.prompt.length === 0)) {
   console.error('Error: --prompt is required. Example: google-genai --gemini --prompt "a red apple"\n');
   program.outputHelp();
   process.exit(1);
@@ -475,6 +573,8 @@ function extensionFor(mimeType: string | undefined): string {
       return 'webp';
     case 'image/gif':
       return 'gif';
+    case 'image/svg+xml':
+      return 'svg';
     default:
       return 'png';
   }
@@ -489,7 +589,7 @@ async function handleVideoMode(apiKey: string, prompts: string[], inputVideo: st
 
   try {
     // Validate video time offsets if provided
-    let videoMetadata: { startOffset?: string; endOffset?: string } | null = null;
+    let videoMetadata: { startOffset?: string; endOffset?: string; fps?: number } | null = null;
     if (options.videoStart || options.videoEnd) {
       const validation = validateVideoParams({
         startOffset: options.videoStart,
@@ -504,6 +604,8 @@ async function handleVideoMode(apiKey: string, prompts: string[], inputVideo: st
         videoMetadata.endOffset = formatTimeOffset(validation.endSeconds);
       }
     }
+    // Number(''), Number('abc') → 0 / NaN, which the client refuses before any call.
+    if (options.videoFps !== undefined) videoMetadata = { ...(videoMetadata ?? {}), fps: Number(options.videoFps) };
 
     // ========================================================================
     // UPLOAD PHASE (ONCE, OUTSIDE PROMPT LOOP)
@@ -547,6 +649,7 @@ async function handleVideoMode(apiKey: string, prompts: string[], inputVideo: st
           fileUri: uploadedFile.uri,
           mimeType: uploadedFile.mimeType,
           videoMetadata: videoMetadata || undefined,
+          ...(options.videoProcessing !== undefined && { mediaProcessing: options.videoProcessing }),
         });
       } catch (error) {
         analyzeSpinner.stop('✗ Analysis failed\n');
@@ -599,6 +702,7 @@ ${analysisText}
           fileSize: uploadedFile.sizeBytes,
           uploadedUri: uploadedFile.uri,
           ...(videoMetadata && { clipping: videoMetadata }),
+          ...(options.videoProcessing && { mediaProcessing: options.videoProcessing }),
         },
         prompt,
         analysis: {
@@ -675,11 +779,18 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
     images.push(await imageToInlineData(imagePath));
   }
   let uploaded: VideoUploadResult | undefined;
-  const videoApi = options.omniVideo ? new GoogleGenAIVideoAPI(apiKey, options.logLevel) : undefined;
+  const uploadedRefs: VideoUploadResult[] = [];
+  const refPaths = options.omniRefVideo ?? [];
+  const videoApi = options.omniVideo || refPaths.length > 0 ? new GoogleGenAIVideoAPI(apiKey, options.logLevel) : undefined;
   try {
     if (videoApi && options.omniVideo) {
       console.log(`Uploading video: ${options.omniVideo}`);
       uploaded = await videoApi.uploadVideoFile(options.omniVideo);
+    }
+    for (const refPath of refPaths) {
+      if (!videoApi) break;
+      console.log(`Uploading reference video: ${refPath}`);
+      uploadedRefs.push(await videoApi.uploadVideoFile(refPath));
     }
 
     for (let i = 0; i < prompts.length; i++) {
@@ -693,6 +804,7 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
       if (options.omniDuration !== undefined) params.durationSeconds = options.omniDuration;
       if (images.length > 0) params.images = images;
       if (uploaded) params.video = { uri: uploaded.uri, mimeType: uploaded.mimeType };
+      if (uploadedRefs.length > 0) params.referenceVideos = uploadedRefs.map((r) => ({ uri: r.uri, mimeType: r.mimeType }));
       if (options.omniPrevious !== undefined) params.previousInteractionId = options.omniPrevious;
       if (options.omniTask !== undefined) params.task = options.omniTask;
       // SAFETY: raw CLI text; the client rejects anything but 'inline' / 'uri' (shape) before sending.
@@ -717,6 +829,7 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
           ...(params.durationSeconds !== undefined && { durationSeconds: params.durationSeconds }),
           ...(options.omniImage && { inputImages: options.omniImage }),
           ...(options.omniVideo && { inputVideo: options.omniVideo }),
+          ...(refPaths.length > 0 && { referenceVideos: refPaths }),
           ...(params.previousInteractionId && { previousInteractionId: params.previousInteractionId }),
           ...(params.task && { task: params.task }),
         },
@@ -726,9 +839,11 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
     }
     console.log(`\n✓ All done! Generated ${prompts.length} video(s)\n`);
   } finally {
-    if (videoApi && uploaded?.uri) {
+    // Best-effort: every file this run uploaded, the edit video and the references.
+    for (const file of [uploaded, ...uploadedRefs]) {
+      if (!videoApi || !file?.uri) continue;
       try {
-        await videoApi.deleteVideoFile(uploaded.uri);
+        await videoApi.deleteVideoFile(file.uri);
       } catch (error) {
         logger.warn(`Failed to delete uploaded video: ${errorMessage(error)}`);
       }
@@ -748,15 +863,17 @@ async function main(): Promise<void> {
     const apiKey = getGoogleGenAIApiKey(options.apiKey || null);
 
     // Checked at startup; repeated here because `options` is not narrowed across scopes.
-    if (!options.prompt || options.prompt.length === 0) throw new Error('--prompt is required');
-    const prompts = Array.isArray(options.prompt) ? options.prompt : [options.prompt];
+    // UPSCALE is the one run without a prompt: a single request, images only.
+    const given = options.prompt === undefined ? [] : Array.isArray(options.prompt) ? options.prompt : [options.prompt];
+    if (given.length === 0 && !upscaleMode) throw new Error('--prompt is required');
+    const prompts: Array<string | undefined> = upscaleMode ? [undefined] : given;
     totalPrompts = prompts.length;
 
     // ========================================================================
     // OMNI VIDEO GENERATION MODE
     // ========================================================================
     if (options.omni) {
-      await handleOmniMode(apiKey, prompts);
+      await handleOmniMode(apiKey, given);
       return;
     }
 
@@ -766,7 +883,7 @@ async function main(): Promise<void> {
     if (options.video) {
       // Checked at startup; repeated here because `options` is not narrowed across scopes.
       if (!options.inputVideo) throw new Error('--video requires --input-video <path>');
-      await handleVideoMode(apiKey, prompts, options.inputVideo);
+      await handleVideoMode(apiKey, given, options.inputVideo);
       return;
     }
 
@@ -779,40 +896,50 @@ async function main(): Promise<void> {
 
     const model: string = options.model ?? (options.gemini3Pro ? MODELS.GEMINI_3_PRO : DEFAULT_IMAGE_MODEL);
     const modelDir = model.replace(/[^a-z0-9.-]/gi, '-'); // Use model name as directory
+    const outputDirPath = path.join(options.outputDir || DEFAULT_OUTPUT_DIR, modelDir);
 
-    logger.info(`Processing ${prompts.length} prompt(s) with ${model}`);
+    logger.info(`Processing ${prompts.length} prompt(s) with ${model}${options.chat ? ' as one conversation' : ''}`);
+
+    // Inputs are read once. In a chat they go with the first turn only; later
+    // turns edit what the conversation already holds.
+    const inputImages: InlineData[] = [];
+    for (const imagePath of options.inputImage ?? []) {
+      logger.info(`Loading input image: ${imagePath}`);
+      inputImages.push(await imageToInlineData(imagePath));
+    }
+    const mask = options.mask ? await imageToInlineData(options.mask) : undefined;
+    const chat: GeminiImageChat | undefined = options.chat ? api.startChat({ model }) : undefined;
 
     // Process each prompt
     for (let i = 0; i < prompts.length; i++) {
       const prompt = prompts[i];
       completedPrompts = i;
 
-      logger.info(`\nProcessing prompt ${i + 1}/${prompts.length}: "${prompt}"`);
+      logger.info(`\nProcessing ${prompt === undefined ? 'upscale' : `prompt ${i + 1}/${prompts.length}: "${prompt}"`}`);
 
-      // Convert input images to inlineData format if provided
-      const inputImages = [];
-      for (const imagePath of options.inputImage ?? []) {
-        logger.info(`Loading input image: ${imagePath}`);
-        inputImages.push(await imageToInlineData(imagePath));
-      }
+      const firstTurn = !chat || i === 0;
+      const turnImages = firstTurn ? inputImages : [];
+      const request: GeminiGenerateParams = {
+        ...(prompt !== undefined && { prompt }),
+        inputImages: turnImages,
+        aspectRatio: options.aspectRatio,
+        imageSize: options.imageSize,
+        ...(options.background !== undefined && { background: options.background }),
+        ...(options.task !== undefined && { task: options.task }),
+        ...(options.thinkingLevel !== undefined && { thinkingLevel: options.thinkingLevel }),
+        ...(options.search !== undefined && { googleSearch: options.search }),
+        ...(mask && firstTurn && { mask }),
+      };
 
       let parts: GeminiPart[] = [];
       let response: GeminiResponse;
 
-      logger.info(`Generating with ${model} (inputImages: ${inputImages.length})`);
-
-      const mode = inputImages.length > 0 ? 'image-to-image' : 'text-to-image';
+      const mode = options.task ? options.task.toUpperCase() : turnImages.length > 0 ? 'image-to-image' : chat && i > 0 ? 'edit' : 'text-to-image';
       const spinner = createSpinner(`Generating image with ${model} (${mode})...`);
       spinner.start();
 
       try {
-        response = await api.generateWithGemini({
-          prompt,
-          inputImages,
-          aspectRatio: options.aspectRatio,
-          imageSize: options.imageSize,
-          model,
-        });
+        response = chat ? await chat.send(request) : await api.generateWithGemini({ ...request, model });
 
         spinner.stop('✓ Generation complete\n');
 
@@ -825,7 +952,6 @@ async function main(): Promise<void> {
       }
 
       // Save outputs
-      const outputDirPath = path.join(options.outputDir || DEFAULT_OUTPUT_DIR, modelDir);
       await ensureDirectory(outputDirPath);
 
       let imageCount = 0;
@@ -833,7 +959,7 @@ async function main(): Promise<void> {
       const totalImages = parts.filter((p) => p.type === 'image' && p.data).length;
       // One stem per prompt, so the metadata's name matches its images' (1.x made
       // a second timestamp, which could differ by a second).
-      const stem = path.parse(generateFilename(prompt, 'json')).name;
+      const stem = path.parse(generateFilename(prompt ?? 'upscale', 'json')).name;
 
       for (let partIndex = 0; partIndex < parts.length; partIndex++) {
         const part = parts[partIndex];
@@ -842,7 +968,8 @@ async function main(): Promise<void> {
           imageCount++;
 
           // Extension from the bytes' MIME type: the current models return JPEG,
-          // which 1.x wrote to `.png` files. Index suffix only when there are several.
+          // which 1.x wrote to `.png` files, and SVG_LAYERING returns an SVG.
+          // Index suffix only when there are several (layers, cutouts, upscales).
           const suffix = totalImages > 1 ? `_${imageCount}` : '';
           const filename = `${stem}${suffix}.${extensionFor(part.mimeType)}`;
 
@@ -859,6 +986,14 @@ async function main(): Promise<void> {
         }
       }
 
+      // Grounding sources. Google requires a link to each source page wherever
+      // grounded images are shown, so the CLI prints them and keeps them.
+      const grounding = response.candidates?.[0]?.groundingMetadata;
+      const sources = (grounding?.groundingChunks ?? [])
+        .map((c) => c.web?.uri ?? c.image?.sourceUri)
+        .filter((u): u is string => typeof u === 'string');
+      for (const uri of sources) console.log(`  Source: ${uri}`);
+
       // Save metadata
       const metadataFilename = `${stem}.json`;
       const metadataPath = path.join(outputDirPath, metadataFilename);
@@ -866,17 +1001,24 @@ async function main(): Promise<void> {
       const metadata = {
         model,
         timestamp: new Date().toISOString(),
-        prompt,
+        ...(prompt !== undefined && { prompt }),
+        ...(chat && { chat: { turn: i + 1 } }),
         parameters: {
           ...(options.aspectRatio && { aspectRatio: options.aspectRatio }),
           ...(options.imageSize && { imageSize: options.imageSize }),
-          ...(inputImages.length > 0 && { inputImages: options.inputImage }),
+          ...(turnImages.length > 0 && { inputImages: options.inputImage }),
+          ...(request.mask && { mask: options.mask }),
+          ...(request.background && { background: request.background }),
+          ...(request.task && { task: request.task }),
+          ...(request.thinkingLevel && { thinkingLevel: request.thinkingLevel }),
+          ...(request.googleSearch && { googleSearch: request.googleSearch }),
         },
         finishReason: response.candidates?.[0]?.finishReason,
         // The files actually written. 1.x regenerated names here with a fresh
         // timestamp, so they never matched what was saved.
         outputs: savedFiles.map((filename) => ({ type: 'image', filename })),
         text: parts.filter((p) => p.type === 'text').map((p) => p.content),
+        ...(grounding && { grounding }),
       };
 
       await saveMetadata(metadataPath, metadata);

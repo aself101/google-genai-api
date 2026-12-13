@@ -269,6 +269,94 @@ describe('CLI — image generation', () => {
   });
 });
 
+describe('CLI — 4.0 image features', () => {
+  const NB3 = 'gemini-nano-banana-3';
+  const pngFile = () => {
+    const f = path.join(dir, 'in.png');
+    writeFileSync(f, Buffer.from(PNG, 'base64'));
+    return f;
+  };
+
+  it('--task UPSCALE with no --prompt: one request, images only, IMAGE modality', () => {
+    const input = pngFile();
+    const r = cli(['--model', NB3, '--task', 'UPSCALE', '--image-size', '4K', '--input-image', input],
+      [imageResponse([{ inlineData: { mimeType: 'image/png', data: PNG } }])]);
+    expect(r.status, r.stderr).toBe(0);
+    const body = JSON.parse(r.requests[0].body!);
+    expect(body.contents[0].parts.map((p: object) => Object.keys(p))).toEqual([['inlineData']]);
+    expect(body.generationConfig).toEqual({ responseModalities: ['IMAGE'], imageConfig: { imageSize: '4K', task: 'UPSCALE' } });
+    expect(files(NB3).filter((f) => f.endsWith('.png'))).toHaveLength(1);
+  });
+
+  it('--task UPSCALE with --prompt exits 1 before any request', () => {
+    const r = cli(['--model', NB3, '--task', 'upscale', '--prompt', 'x', '--input-image', pngFile()]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('takes images only');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('SVG_LAYERING: the SVG is saved as .svg beside its .png preview', () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+    const r = cli(['--model', NB3, '--task', 'SVG_LAYERING', '--prompt', 'poster'],
+      [imageResponse([{ inlineData: { mimeType: 'image/svg+xml', data: svg } }, { inlineData: { mimeType: 'image/png', data: PNG } }])]);
+    expect(r.status, r.stderr).toBe(0);
+    const written = files(NB3);
+    expect(written.filter((f) => f.endsWith('_1.svg'))).toHaveLength(1);
+    expect(written.filter((f) => f.endsWith('_2.png'))).toHaveLength(1);
+    const svgFile = written.find((f) => f.endsWith('.svg'))!;
+    expect(readFileSync(path.join(out, NB3, svgFile), 'utf8')).toContain('<svg');
+  });
+
+  it('--background, --thinking-level, --search and --mask reach the wire', () => {
+    const input = pngFile();
+    const r = cli(['--model', NB3, '--prompt', 'x', '--background', 'TRANSPARENT', '--thinking-level', 'HIGH',
+      '--search', 'web', '--search', 'image', '--input-image', input, '--mask', input],
+      [imageResponse([{ inlineData: { mimeType: 'image/png', data: PNG } }])]);
+    expect(r.status, r.stderr).toBe(0);
+    const body = JSON.parse(r.requests[0].body!);
+    expect(body.generationConfig.imageConfig).toEqual({ background: 'TRANSPARENT' });
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' });
+    expect(body.tools).toEqual([{ googleSearch: { searchTypes: { webSearch: {}, imageSearch: {} } } }]);
+    expect(body.contents[0].parts.map((p: { imageMetadata?: { referenceType: string } }) => p.imageMetadata?.referenceType)).toEqual([undefined, 'BASE_IMAGE', 'MASK']);
+  });
+
+  it('grounding sources are printed and written to the metadata', () => {
+    const grounded = { json: { candidates: [{
+      content: { role: 'model', parts: [{ inlineData: { mimeType: 'image/png', data: PNG } }] }, finishReason: 'STOP',
+      groundingMetadata: { imageSearchQueries: ['timareta butterfly'], groundingChunks: [{ image: { sourceUri: 'https://example.org/butterflies', imageUri: 'https://example.org/b.jpg' } }, { web: { uri: 'https://example.org/page', title: 'Page' } }] },
+    }] } };
+    const r = cli(['--gemini', '--search', 'image', '--prompt', 'butterfly'], [grounded]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Source: https://example.org/butterflies');
+    expect(r.stdout).toContain('Source: https://example.org/page');
+    const json = files('gemini-nano-banana-2.1').find((f) => f.endsWith('.json'))!;
+    const metadata = JSON.parse(readFileSync(path.join(out, 'gemini-nano-banana-2.1', json), 'utf8'));
+    expect(metadata.grounding.imageSearchQueries).toEqual(['timareta butterfly']);
+  });
+
+  it('--chat: each prompt is a turn; turn 2 carries turn 1, and the input image goes with turn 1 only', () => {
+    const input = pngFile();
+    const r = cli(['--gemini', '--chat', '--prompt', 'a fox', '--prompt', 'add a scarf', '--input-image', input], [
+      imageResponse([{ inlineData: { mimeType: 'image/png', data: PNG }, thoughtSignature: 'S1' }]),
+      imageResponse([{ inlineData: { mimeType: 'image/png', data: PNG }, thoughtSignature: 'S2' }]),
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.requests).toHaveLength(2);
+    const [first, second] = r.requests.map((q) => JSON.parse(q.body!));
+    expect(first.contents).toHaveLength(1);
+    expect(first.contents[0].parts).toHaveLength(2); // text + image
+    expect(second.contents.map((c: { role: string }) => c.role)).toEqual(['user', 'model', 'user']);
+    expect(second.contents[1].parts[0].thoughtSignature).toBe('S1');
+    expect(second.contents[2].parts).toEqual([{ text: 'add a scarf' }]);
+  });
+
+  it('--chat outside image mode exits 1', () => {
+    const r = cli(['--omni', '--chat', '--prompt', 'x']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--chat is for image mode');
+  });
+});
+
 describe('CLI — Omni generation', () => {
   const interaction = (video: Record<string, unknown>, id = 'v1_cli1') => ({
     json: { id, status: 'completed', model: 'gemini-omni-1.2-flash', object: 'interaction', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', ...video }] }] },
