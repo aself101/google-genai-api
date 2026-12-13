@@ -150,10 +150,10 @@ export type ImageTask = 'UPSCALE' | 'SVG_LAYERING';
 /**
  * `thinkingConfig.thinkingLevel` for image models. Per model: Nano Banana 3 and
  * 2.1 take `MINIMAL`, `MEDIUM` (default), `HIGH`; 3.1 Flash and 3.1 Flash Lite
- * take `MINIMAL` (default) and `HIGH`. `MINIMAL` lowers latency but does not
+ * take `MINIMAL` (default) and `HIGH`; 3 Pro took all four live. `MINIMAL` lowers latency but does not
  * turn thinking off. Thinking tokens are billed either way.
  */
-export type ImageThinkingLevel = 'MINIMAL' | 'MEDIUM' | 'HIGH';
+export type ImageThinkingLevel = 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH';
 
 /** Grounding with Google Search: `web` (text results) and/or `image` (Image Search). */
 export type SearchType = 'web' | 'image';
@@ -242,6 +242,46 @@ export interface GeminiGenerateParams {
    * entry of `inputImages` is sent as the base image; any others are references.
    */
   mask?: InlineData;
+}
+
+/**
+ * Parameters for `GoogleGenAIAPI.generateWithInteractions`: those of
+ * `generateWithGemini` (except `mode`) plus the Interactions API's own.
+ */
+export interface ImageInteractionParams extends Omit<GeminiGenerateParams, 'mode'> {
+  /**
+   * Continue an earlier interaction: edit (or upscale) the image it produced,
+   * with the whole conversation as context. Google stores the history; nothing
+   * is resent. Not with `task: 'SVG_LAYERING'` (single turn only).
+   */
+  previousInteractionId?: string;
+  /**
+   * `false` asks Google not to store the interaction: its id can then not be
+   * continued. Default: not sent (Google stores it).
+   */
+  store?: boolean;
+  /**
+   * `response_format.mime_type`: `'image/png'` gives lossless output for opaque
+   * images too (layers, depth maps), which `generateContent` cannot request.
+   * `'image/jpeg'` cannot be combined with `background: 'TRANSPARENT'`.
+   */
+  outputMimeType?: 'image/png' | 'image/jpeg' | (string & {});
+  /** Request timeout in ms (default `IMAGE_INTERACTION_TIMEOUT_MS`, 10 min) */
+  timeoutMs?: number;
+}
+
+/** What `generateWithInteractions` returns. */
+export interface ImageInteractionResult {
+  /** Pass as `previousInteractionId` to keep editing this image */
+  interactionId: string;
+  model: string;
+  status: string;
+  /** Every final image the model returned, in order (layers, cutouts, SVG + preview) */
+  images: Array<{ mimeType: string; data: string }>;
+  /** Text the model returned alongside, if any */
+  text?: string;
+  /** The SDK's interaction object as Google returned it (steps, usage, search calls) */
+  raw: unknown;
 }
 
 /** Options for `GoogleGenAIAPI.startChat`. */
@@ -535,6 +575,10 @@ export interface ModelValidationParams {
   mask?: InlineData;
   /** Set by `GeminiImageChat`: the request is a turn of a chat */
   chat?: boolean;
+  /** Interactions only: the interaction this request continues */
+  previousInteractionId?: string;
+  /** Interactions only: `response_format.mime_type` */
+  outputMimeType?: string;
 }
 
 /**

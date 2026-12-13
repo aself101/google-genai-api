@@ -302,6 +302,101 @@ describe('image chat on the wire (spec 4.0 D36)', () => {
   });
 });
 
+describe('image interactions on the wire (spec 4.0 D41)', () => {
+  const NB3 = MODELS.GEMINI_NANO_BANANA_3;
+  const img = (data: string) => ({ mimeType: 'image/png', data });
+  const done = (images: Array<{ mime_type: string; data: string }>, extra: object = {}) => ({
+    id: 'v1_img1', status: 'completed', model: NB3, object: 'interaction',
+    steps: [
+      { type: 'thought', content: [{ type: 'image', mime_type: 'image/png', data: 'draft' }] },
+      { type: 'model_output', content: [{ type: 'text', text: 'Here it is' }, ...images.map((i) => ({ type: 'image', ...i }))] },
+    ],
+    ...extra,
+  });
+
+  beforeEach(() => {
+    nextResponse = respondJson(200, done([{ mime_type: 'image/png', data: 'AAAA' }]));
+  });
+
+  it('POST …/v1beta/interactions; a bare prompt is a string; no response_format when nothing is set', async () => {
+    await api().generateWithInteractions({ prompt: 'a fox', model: NB3 });
+    const { url, body } = only();
+    expect(url.pathname).toBe('/v1beta/interactions');
+    expect(body).toEqual({ model: NB3, input: 'a fox' });
+  });
+
+  it('every image parameter under its Interactions name, enum values lowercase', async () => {
+    await api().generateWithInteractions({
+      prompt: 'x', model: NB3, aspectRatio: '3:4', imageSize: '2K', background: 'TRANSPARENT', outputMimeType: 'image/png',
+      thinkingLevel: 'HIGH', task: 'SVG_LAYERING', googleSearch: ['web', 'image'], store: false,
+    }).catch(() => undefined); // SVG + search is refused before the network; checked next
+    expect(calls).toHaveLength(0);
+    await api().generateWithInteractions({
+      prompt: 'x', model: NB3, aspectRatio: '3:4', imageSize: '2K', background: 'TRANSPARENT', outputMimeType: 'image/png',
+      thinkingLevel: 'HIGH', googleSearch: ['web', 'image'], store: false,
+    });
+    expect(only().body).toEqual({
+      model: NB3,
+      input: 'x',
+      response_format: { type: 'image', aspect_ratio: '3:4', image_size: '2K', background: 'transparent', mime_type: 'image/png' },
+      generation_config: { thinking_level: 'high' },
+      tools: [{ type: 'google_search', search_types: ['web_search', 'image_search'] }],
+      store: false,
+    });
+  });
+
+  it('task → generation_config.image_config.task, lowercase; UPSCALE sends images only', async () => {
+    await api().generateWithInteractions({ model: NB3, task: 'UPSCALE', imageSize: '4K', inputImages: [img('a')] });
+    const { body } = only();
+    expect(body.generation_config).toEqual({ image_config: { task: 'upscale' } });
+    expect(body.input).toEqual([{ type: 'image', data: 'a', mime_type: 'image/png' }]);
+  });
+
+  it('mask: media before the text; base and mask carry image_metadata annotations', async () => {
+    await api().generateWithInteractions({ model: NB3, prompt: 'swap', inputImages: [img('base'), img('ref')], mask: img('mask') });
+    expect(only().body.input).toEqual([
+      { type: 'image', data: 'base', mime_type: 'image/png', annotations: [{ type: 'image_metadata', reference_type: 'base_image' }] },
+      { type: 'image', data: 'ref', mime_type: 'image/png' },
+      { type: 'image', data: 'mask', mime_type: 'image/png', annotations: [{ type: 'image_metadata', reference_type: 'mask' }] },
+      { type: 'text', text: 'swap' },
+    ]);
+  });
+
+  it('previousInteractionId → previous_interaction_id; result carries the new id, every final image in order, the text', async () => {
+    nextResponse = respondJson(200, done([{ mime_type: 'image/jpeg', data: 'L0' }, { mime_type: 'image/png', data: 'L1' }]));
+    const r = await api().generateWithInteractions({ model: NB3, prompt: 'make it blue', previousInteractionId: 'v1_prev' });
+    expect(only().body.previous_interaction_id).toBe('v1_prev');
+    expect(r.interactionId).toBe('v1_img1');
+    expect(r.images).toEqual([{ mimeType: 'image/jpeg', data: 'L0' }, { mimeType: 'image/png', data: 'L1' }]);
+    expect(r.text).toBe('Here it is');
+  });
+
+  it('UPSCALE with previousInteractionId needs no input image (Google: images "from the request or else the previous model turn")', async () => {
+    await api().generateWithInteractions({ model: NB3, task: 'UPSCALE', imageSize: '2K', previousInteractionId: 'v1_prev' });
+    expect(only().body.input).toEqual([]);
+  });
+
+  it('SVG_LAYERING with previousInteractionId is refused before the network (single turn only)', async () => {
+    await expect(api().generateWithInteractions({ model: NB3, prompt: 'x', task: 'SVG_LAYERING', previousInteractionId: 'v1_prev' })).rejects.toThrow('single-turn only');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a 503 is NOT retried: one billed attempt (the Interactions client retries by default)', async () => {
+    nextResponse = respondJson(503, [{ error: { code: 503, message: 'The service is currently unavailable.', status: 'UNAVAILABLE' } }]);
+    const err = await rejection(api().generateWithInteractions({ model: NB3, prompt: 'x' }));
+    expect(calls).toHaveLength(1);
+    expect(err.classification).toBe('TRANSIENT');
+    expect(err.surface).toBe('image');
+  });
+
+  it('completed with no image → an error carrying interactionId and what the model said', async () => {
+    nextResponse = respondJson(200, { id: 'v1_none', status: 'completed', model: NB3, steps: [{ type: 'model_output', content: [{ type: 'text', text: 'I cannot make that.' }] }] });
+    const err = await rejection(api().generateWithInteractions({ model: NB3, prompt: 'x' }));
+    expect(err.interactionId).toBe('v1_none');
+    expect(err.message).toContain('I cannot make that.');
+  });
+});
+
 describe('API version (spec 4.0 D32)', () => {
   // SDK 3.x defaults the Gemini Developer API to v1, which rejects
   // imageConfig.task and lists no Omni model (live 2026-12-13). Every client
@@ -428,11 +523,21 @@ describe('video understanding: mediaProcessing and fps (spec 4.0 D37)', () => {
     nextResponse = respondJson(200, ok);
     await video().generateFromVideo({
       prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4',
-      mediaProcessing: 'agentic', videoMetadata: { fps: 0.5, startOffset: '0s' },
+      mediaProcessing: 'static', videoMetadata: { fps: 0.5, startOffset: '0s' },
     });
     const part = only().body.contents[0].parts[1];
-    expect(part.mediaProcessing).toBe('AGENTIC');
+    expect(part.mediaProcessing).toBe('STATIC');
     expect(part.videoMetadata).toEqual({ fps: 0.5, startOffset: '0s' });
+  });
+
+  it('AGENTIC alone is sent; AGENTIC with clipping or fps is refused before the network (live B21: Google allows them only with STATIC)', async () => {
+    nextResponse = respondJson(200, ok);
+    await video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4', mediaProcessing: 'AGENTIC' });
+    expect(only().body.contents[0].parts[1].mediaProcessing).toBe('AGENTIC');
+    const err = await rejection(video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4', mediaProcessing: 'AGENTIC', videoMetadata: { fps: 2 } }));
+    expect(err.name).toBe('ValidationError');
+    expect(err.message).toContain("cannot be combined with mediaProcessing 'AGENTIC'");
+    expect(calls).toHaveLength(1);
   });
 
   it('neither set → no mediaProcessing on the part', async () => {

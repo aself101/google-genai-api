@@ -103,6 +103,9 @@ interface CliOptions {
   thinkingLevel?: string;
   search?: string[];
   chat?: boolean;
+  interactions?: boolean;
+  imagePrevious?: string;
+  imageMime?: string;
   capabilityValidation?: string;
   inputVideo?: string;
   videoStart?: string;
@@ -213,6 +216,10 @@ MULTI-TURN
        --prompt "A watercolor fox in a forest" \\
        --prompt "Give the fox a red scarf" \\
        --prompt "Now make it winter"
+
+7i. Resumable: Google stores the conversation; each run prints an interaction id
+   $ google-genai --gemini --interactions --prompt "A watercolor fox in a forest"
+   $ google-genai --gemini --image-previous v1_abc123 --prompt "Give the fox a red scarf"
 
 BATCH PROCESSING
 
@@ -402,6 +409,9 @@ program
     (value: string, previous: string[] = []) => [...previous, value]
   )
   .option('--chat', 'Send the prompts as turns of one conversation, each editing the last result')
+  .option('--interactions', 'Image mode through the Interactions API: prints an interaction id you can continue with --image-previous')
+  .option('--image-previous <id>', 'Interaction id from an earlier --interactions run: keep editing that image (implies --interactions)')
+  .option('--image-mime <type>', "Output type with --interactions: image/png (lossless, also for opaque images) or image/jpeg")
   .option(
     '--capability-validation <mode>',
     "When a known model's constraint table rejects a value: 'error' or 'warn' (log and send anyway)",
@@ -541,6 +551,14 @@ if (options.video) {
 // capability rule of the models that list UPSCALE (spec 4.0 D34), so
 // --capability-validation warn and uncataloged ids behave as in the library.
 const upscaleMode = Boolean(imageMode && options.task && options.task.toUpperCase() === 'UPSCALE');
+if ((options.interactions || options.imagePrevious || options.imageMime) && !imageMode) {
+  console.error('Error: --interactions, --image-previous and --image-mime are for image mode (--gemini or --model).\n');
+  process.exit(1);
+}
+if (options.imageMime && !options.interactions && !options.imagePrevious) {
+  console.error('Error: --image-mime needs --interactions (generateContent cannot set the output type).\n');
+  process.exit(1);
+}
 if (options.chat && !imageMode) {
   console.error('Error: --chat is for image mode (--gemini or --model).\n');
   process.exit(1);
@@ -840,7 +858,9 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
       const videoPath = path.join(outputDir, generateFilename(prompt, 'mp4', 40));
       const saved = await omniApi.saveVideo(result, videoPath);
       console.log(`✓ Saved video: ${saved.path} (${(saved.bytes / 1024 / 1024).toFixed(1)} MB)`);
-      console.log(`  Interaction: ${result.interactionId}  (edit or extend it: --omni-previous ${result.interactionId})`);
+      // The id ends its line: a copy that takes a trailing ")" breaks it (live battery R7).
+      console.log(`  Interaction: ${result.interactionId}`);
+      console.log(`  Edit or extend it: --omni-previous ${result.interactionId}`);
       if (result.text) console.log(`  Model said: ${result.text}`);
 
       const metadataPath = videoPath.replace(/\.mp4$/i, '.json');
@@ -934,7 +954,11 @@ async function main(): Promise<void> {
       inputImages.push(await imageToInlineData(imagePath));
     }
     const mask = options.mask ? await imageToInlineData(options.mask) : undefined;
-    const chat: GeminiImageChat | undefined = options.chat ? api.startChat({ model }) : undefined;
+    // --interactions / --image-previous: the Interactions API, where Google keeps
+    // the conversation. With --chat, each prompt continues the previous one's id.
+    const useInteractions = Boolean(options.interactions || options.imagePrevious);
+    const chat: GeminiImageChat | undefined = options.chat && !useInteractions ? api.startChat({ model }) : undefined;
+    let previousId: string | undefined = options.imagePrevious;
 
     // Process each prompt
     for (let i = 0; i < prompts.length; i++) {
@@ -943,7 +967,8 @@ async function main(): Promise<void> {
 
       logger.info(`\nProcessing ${prompt === undefined ? 'upscale' : `prompt ${i + 1}/${prompts.length}: "${prompt}"`}`);
 
-      const firstTurn = !chat || i === 0;
+      const conversation = Boolean(chat) || (useInteractions && Boolean(options.chat));
+      const firstTurn = !conversation || i === 0;
       const turnImages = firstTurn ? inputImages : [];
       const request: GeminiGenerateParams = {
         ...(prompt !== undefined && { prompt }),
@@ -958,20 +983,36 @@ async function main(): Promise<void> {
       };
 
       let parts: GeminiPart[] = [];
-      let response: GeminiResponse;
+      let response: GeminiResponse = {};
+      let interactionId: string | undefined;
+      const sentPrevious = useInteractions ? previousId : undefined;
 
       const mode = options.task ? options.task.toUpperCase() : turnImages.length > 0 ? 'image-to-image' : chat && i > 0 ? 'edit' : 'text-to-image';
       const spinner = createSpinner(`Generating image with ${model} (${mode})...`);
       spinner.start();
 
       try {
-        response = chat ? await chat.send(request) : await api.generateWithGemini({ ...request, model });
+        if (useInteractions) {
+          const result = await api.generateWithInteractions({
+            ...request,
+            model,
+            ...(sentPrevious !== undefined && { previousInteractionId: sentPrevious }),
+            ...(options.imageMime !== undefined && { outputMimeType: options.imageMime }),
+          });
+          interactionId = result.interactionId;
+          if (options.chat) previousId = result.interactionId;
+          parts = [
+            ...result.images.map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.data })),
+            ...(result.text ? [{ type: 'text' as const, content: result.text }] : []),
+          ];
+        } else {
+          response = chat ? await chat.send(request) : await api.generateWithGemini({ ...request, model });
+          // Final output only: thought parts (e.g. Pro's draft images) are skipped,
+          // so they never become `_2` files
+          parts = extractGeminiParts(response);
+        }
 
         spinner.stop('✓ Generation complete\n');
-
-        // Final output only: thought parts (e.g. Pro's draft images) are skipped,
-        // so they never become `_2` files
-        parts = extractGeminiParts(response);
       } catch (error) {
         spinner.stop('✗ Generation failed\n');
         throw error;
@@ -1019,6 +1060,10 @@ async function main(): Promise<void> {
         .map((c) => c.web?.uri ?? c.image?.sourceUri)
         .filter((u): u is string => typeof u === 'string');
       for (const uri of sources) console.log(`  Source: ${uri}`);
+      if (interactionId) {
+        console.log(`  Interaction: ${interactionId}`);
+        console.log(`  Keep editing it: --image-previous ${interactionId}`);
+      }
 
       // Save metadata
       const metadataFilename = `${stem}.json`;
@@ -1028,7 +1073,9 @@ async function main(): Promise<void> {
         model,
         timestamp: new Date().toISOString(),
         ...(prompt !== undefined && { prompt }),
-        ...(chat && { chat: { turn: i + 1 } }),
+        ...(conversation && { chat: { turn: i + 1 } }),
+        ...(interactionId && { interaction_id: interactionId }),
+        ...(sentPrevious && { previous_interaction_id: sentPrevious }),
         parameters: {
           ...(options.aspectRatio && { aspectRatio: options.aspectRatio }),
           ...(options.imageSize && { imageSize: options.imageSize }),

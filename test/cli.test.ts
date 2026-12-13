@@ -371,6 +371,41 @@ describe('CLI — 4.0 image features', () => {
   });
 });
 
+describe('CLI — image interactions (spec 4.0 D41)', () => {
+  const done = (id: string) => ({ json: { id, status: 'completed', model: 'gemini-nano-banana-2.1', steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/png', data: PNG }] }] } });
+
+  it('--interactions: POST /v1beta/interactions, the id printed and written to the metadata', () => {
+    const r = cli(['--gemini', '--interactions', '--prompt', 'a fox'], [done('v1_one')]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.requests[0].url).toContain('/v1beta/interactions');
+    expect(r.stdout).toContain('--image-previous v1_one');
+    const json = files('gemini-nano-banana-2.1').find((f) => f.endsWith('.json'))!;
+    expect(JSON.parse(readFileSync(path.join(out, 'gemini-nano-banana-2.1', json), 'utf8')).interaction_id).toBe('v1_one');
+  });
+
+  it('--image-previous sends previous_interaction_id (and implies --interactions)', () => {
+    const r = cli(['--gemini', '--image-previous', 'v1_prev', '--prompt', 'make it blue'], [done('v1_two')]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.requests[0].body!).previous_interaction_id).toBe('v1_prev');
+  });
+
+  it('--chat --interactions: each prompt continues the previous prompt\'s interaction', () => {
+    const r = cli(['--gemini', '--interactions', '--chat', '--prompt', 'a fox', '--prompt', 'add a scarf'], [done('v1_a'), done('v1_b')]);
+    expect(r.status, r.stderr).toBe(0);
+    const [first, second] = r.requests.map((q) => JSON.parse(q.body!));
+    expect(first.previous_interaction_id).toBeUndefined();
+    expect(second.previous_interaction_id).toBe('v1_a');
+    expect(second.input).toBe('add a scarf');
+  });
+
+  it('--image-mime without --interactions exits 1 before any request', () => {
+    const r = cli(['--gemini', '--prompt', 'x', '--image-mime', 'image/png']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--image-mime needs --interactions');
+    expect(r.requests).toHaveLength(0);
+  });
+});
+
 describe('CLI — flags checked before any upload (consumer-validate run #1)', () => {
   // The input files do not exist. Reaching the upload would fail with
   // "not found"; these must fail on the flag first, with no request.

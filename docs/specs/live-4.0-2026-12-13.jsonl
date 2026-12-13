@@ -1,0 +1,41 @@
+{"id":"B1-transparent","status":"PASS","ms":8149,"mime":"image/png","fmt":"png","w":1024,"h":1024,"colorType":6,"finish":"STOP","spentEstimate":0.034}
+{"id":"B2-opaque","status":"PASS","ms":7336,"mime":"image/jpeg","fmt":"jpeg","h":1024,"w":1024,"spentEstimate":0.067}
+{"id":"B3-auto","status":"PASS","ms":6566,"mime":"image/png","fmt":"png","w":1024,"h":1024,"colorType":6,"spentEstimate":0.101}
+{"id":"B4-pixel-size","status":"PASS","ms":17718,"mime":"image/jpeg","fmt":"jpeg","h":1536,"w":1024,"spentEstimate":0.134}
+{"id":"B5-upscale-2K","status":"PASS","ms":11297,"outputs":1,"mime":"image/jpeg","fmt":"jpeg","h":2048,"w":2048,"from":"1024x1024","spentEstimate":0.185}
+{"id":"B6-upscale-8K","status":"PASS","ms":26004,"mime":"image/jpeg","fmt":"jpeg","h":8192,"w":8192,"bytes":24405723,"spentEstimate":0.525}
+{"id":"B7-svg","status":"PASS","ms":39332,"mimes":["image/svg+xml","image/png"],"spentEstimate":0.589}
+{"id":"B8-mask","status":"PASS","ms":17763,"mime":"image/jpeg","fmt":"jpeg","h":1536,"w":1024,"spentEstimate":0.622}
+{"id":"B9-layers","status":"PASS","ms":47185,"layers":3,"formats":["jpeg","png+alpha","png+alpha"],"spentEstimate":0.723}
+{"id":"B10-8K","status":"PASS","ms":27408,"fmt":"jpeg","h":8192,"w":8192,"bytes":30846338,"spentEstimate":1.063}
+{"id":"B11-thinking-MINIMAL","status":"PASS","ms":4648,"thoughtsTokens":211,"spentEstimate":1.097}
+{"id":"B11-thinking-HIGH","status":"PASS","ms":9779,"thoughtsTokens":1397,"spentEstimate":1.13}
+{"id":"B12-grounding-nb3","status":"PASS","ms":15744,"groundingKeys":["searchEntryPoint","groundingChunks","webSearchQueries","imageSearchQueries"],"chunkKinds":["image","image","image","image","image","image","web","web","web"],"imageChunkKeys":["sourceUri","imageUri","title","domain"],"spentEstimate":1.164}
+{"id":"B13-grounding-pro","status":"PASS","ms":17567,"groundingKeys":["searchEntryPoint","groundingChunks","webSearchQueries"],"spentEstimate":1.298}
+{"id":"B14-pro-thinking","status":"PASS","ms":10192,"accepted":true,"images":1,"spentEstimate":1.432}
+{"id":"B15-chat","status":"PASS","ms":20363,"turns":3,"history":6,"spentEstimate":1.533}
+{"id":"B16-chat-mask-previous-turn","status":"PASS","ms":16781,"firstDims":"1024x1024","maskTurnImages":1,"finish":"STOP","spentEstimate":1.6}
+{"id":"B17-clip-1","status":"PASS","ms":13460,"seconds":3.03,"spentEstimate":1.669}
+{"id":"B17-clip-2","status":"PASS","ms":14154,"seconds":3.03,"spentEstimate":1.738}
+{"id":"B18-upload","status":"PASS","ms":24532,"files":2,"spentEstimate":1.738}
+{"id":"B19-video-agentic","status":"PASS","ms":5083,"toolParts":2,"text":"A ballerina in a black leotard performs a pirouette on pointe in a dance studio.","spentEstimate":1.748}
+{"id":"B20-video-fps","status":"PASS","ms":3029,"promptTokens":219,"spentEstimate":1.758}
+{"id":"B21-video-agentic-clipped","status":"ERROR","ms":173,"name":"ApiError","httpStatus":400,"classification":"USER_ACTIONABLE","message":"{\"error\":{\"code\":400,\"message\":\"Invalid arguments for 'video_metadata' when `media_processing` is set to `AGENTIC`: [start_offset, end_offset, fps] are only supported when `media_processing` is set to `STATIC`.\",\"status\":\"INVALID_ARGUMENT\"}}","spentEstimate":1.758}
+{"id":"B22-omni-2-refs-8s","status":"PASS","ms":36599,"seconds":8.04,"spentEstimate":1.942}
+{"id":"B23-omni-2-refs-12s","status":"ERROR","ms":31685,"name":"BadRequestError","httpStatus":400,"classification":"USER_ACTIONABLE","message":"400 Request contains an invalid argument.","spentEstimate":1.942}
+{"id":"B24-omni-4-refs","status":"FAIL","ms":48152,"note":"Google ACCEPTED 4 references","interactionId":"v1_ChdFdzBmYS12LUdlTEZqZG9QcUpXbzRBaxIXRXcwZmEtdi1HZUxGamRvUHFKV280QWs","spentEstimate":2.126}
+{"id":"B25-video-cleanup","status":"PASS","ms":1539,"deleted":2,"spentEstimate":2.126}
+{"id":"B26-cli-svg","status":"PASS","ms":50792,"exit":0,"files":["20261213_212528_a-simple-badge-reading-ok_1.svg","20261213_212528_a-simple-badge-reading-ok_2.png","20261213_212528_a-simple-badge-reading-ok.json"],"stderr":"","spentEstimate":2.19}
+{"id":"END","status":"DONE","results":26,"spentEstimate":2.19}
+{"id":"v1_ChdWQTBmYTdxQ0xlYjVzTllQMDVURmtBdxIXVkEwZmE3cUNMZWI1c05ZUDA1VEZrQXc","status":"PASS","ms":7732,"images":1,"fmt":"jpeg","h":1024,"w":1024,"spentEstimate":0.034}
+{"id":"v1_ChdWQTBmYTdxQ0xlYjVzTllQMDVURmtBdxIXWEEwZmE5VGhKdkRZMFBFUG4teWU2UXc","status":"PASS","ms":8879,"fmt":"jpeg","h":1024,"w":1024,"spentEstimate":0.067}
+{"id":"R3-upscale-previous","status":"PASS","ms":6967,"images":1,"fmt":"jpeg","h":2048,"w":2048,"spentEstimate":0.118}
+{"id":"R4-png-opaque","status":"PASS","ms":8039,"fmt":"png","w":1152,"h":864,"colorType":2,"spentEstimate":0.151}
+{"id":"R5-layers-interactions","status":"PASS","ms":58921,"layers":3,"formats":["png","png+alpha","png+alpha"],"spentEstimate":0.252}
+{"id":"R6-pro-thinking-MINIMAL","status":"PASS","ms":9974,"accepted":true,"images":1,"spentEstimate":0.386}
+{"id":"R6-pro-thinking-LOW","status":"PASS","ms":10077,"accepted":true,"images":1,"spentEstimate":0.52}
+{"id":"R6-pro-thinking-MEDIUM","status":"PASS","ms":10115,"accepted":true,"images":1,"spentEstimate":0.654}
+{"id":"v1_Chd6UTBmYTRma0lOV0EwUEVQNExhcmdBYxIXelEwZmE0ZmtJTldBMFBFUDRMYXJnQWM)","status":"FAIL","ms":7948,"exitA":0,"exitB":1,"stderr":"\n✗ Error: 400 Request contains an invalid argument.\n\n","spentEstimate":0.721}
+{"id":"END","status":"DONE","results":9,"spentEstimate":0.721}
+{"id":"R7-cli-interactions","status":"PASS","ms":16387,"exitA":0,"interactionId":"v1_ChdFQTRmYThyMUtjR0wwUEVQdmZ5Q2lBWRIXRUE0ZmE4cjFLY0dMMFBFUHZmeUNpQVk","exitB":0,"stderr":"","spentEstimate":0.067}
+{"id":"END","status":"DONE","results":1,"spentEstimate":0.067}

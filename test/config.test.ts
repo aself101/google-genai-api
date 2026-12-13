@@ -376,7 +376,6 @@ describe('Validation Functions', () => {
         [MODELS.GEMINI_NANO_BANANA_2_1, '8K [DOC]', { prompt: 'x', imageSize: '8K' }, 'imageSize'],
         [MODELS.GEMINI_NANO_BANANA_2_1, 'a mask [DOC]', { prompt: 'x', inputImages: [img], mask: png('m') }, 'mask'],
         [MODELS.GEMINI_3_1_FLASH, 'thinkingLevel MEDIUM [PROBE]', { prompt: 'x', thinkingLevel: 'MEDIUM' }, 'thinkingLevel'],
-        [MODELS.GEMINI_3_PRO, 'any thinkingLevel [DOC: none documented]', { prompt: 'x', thinkingLevel: 'HIGH' }, 'thinkingLevel'],
         [MODELS.GEMINI_3_PRO, 'Image Search [DOC: web only]', { prompt: 'x', googleSearch: ['image'] }, 'googleSearch'],
         [MODELS.GEMINI_3_1_FLASH_LITE, 'any search grounding [DOC]', { prompt: 'x', googleSearch: ['web'] }, 'googleSearch'],
       ];
@@ -388,6 +387,30 @@ describe('Validation Functions', () => {
         expect(getModelViolations(MODELS.GEMINI_3_1_FLASH, { prompt: 'x', thinkingLevel: 'HIGH', googleSearch: ['web', 'image'] })).toEqual([]);
         expect(getModelViolations(MODELS.GEMINI_3_PRO, { prompt: 'x', googleSearch: ['web'] })).toEqual([]);
         expect(getModelViolations(MODELS.GEMINI_NANO_BANANA_2_1, { prompt: 'x', thinkingLevel: 'MEDIUM' })).toEqual([]);
+        // [LIVE] battery B14/R6: 3 Pro generated with each level, though the guide's table omits it.
+        for (const level of ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH']) {
+          expect(getModelViolations(MODELS.GEMINI_3_PRO, { prompt: 'x', thinkingLevel: level })).toEqual([]);
+        }
+      });
+    });
+
+    describe('Interactions-only rules (spec 4.0 D41)', () => {
+      it('TRANSPARENT with image/jpeg output: capability; with image/png: accepted', () => {
+        expect(kinds(NB3, { prompt: 'x', background: 'TRANSPARENT', outputMimeType: 'image/jpeg' })).toContainEqual(['capability', 'outputMimeType']);
+        expect(getModelViolations(NB3, { prompt: 'x', background: 'TRANSPARENT', outputMimeType: 'image/png' })).toEqual([]);
+      });
+      it('UPSCALE needs input images unless it continues an interaction', () => {
+        expect(kinds(NB3, { task: 'UPSCALE' })).toContainEqual(['capability', 'inputImages']);
+        expect(getModelViolations(NB3, { task: 'UPSCALE', previousInteractionId: 'v1_a' })).toEqual([]);
+      });
+      it('SVG_LAYERING with previousInteractionId: capability', () => {
+        expect(kinds(NB3, { prompt: 'x', task: 'SVG_LAYERING', previousInteractionId: 'v1_a' })).toContainEqual(['capability', 'task']);
+      });
+      it('an empty previousInteractionId or a malformed outputMimeType is a shape violation for every id', () => {
+        for (const model of [NB3, 'gemini-9-imaginary']) {
+          expect(kinds(model, { prompt: 'x', previousInteractionId: '' })).toContainEqual(['shape', 'previousInteractionId']);
+          expect(kinds(model, { prompt: 'x', outputMimeType: 'png' })).toContainEqual(['shape', 'outputMimeType']);
+        }
       });
     });
 
@@ -406,6 +429,11 @@ describe('Validation Functions', () => {
           it(`${model}: ${name}`, () => expect(kinds(model, params)).toContainEqual(['shape', param]));
         }
       }
+
+      it('a mask with no input image is accepted in a chat or continuing an interaction (live B16: Google takes the previous turn as base)', () => {
+        expect(getModelViolations(NB3, { prompt: 'x', mask: png('m'), chat: true })).toEqual([]);
+        expect(getModelViolations(NB3, { prompt: 'x', mask: png('m'), previousInteractionId: 'v1_a' })).toEqual([]);
+      });
 
       it('an unknown id gets shape checks only: UPSCALE without a prompt, 8K, any enum name', () => {
         expect(getModelViolations('gemini-9-imaginary', { task: 'UPSCALE', imageSize: '8K', background: 'GLASS', thinkingLevel: 'XHIGH', googleSearch: ['news'] })).toEqual([]);

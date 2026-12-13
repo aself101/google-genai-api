@@ -159,14 +159,21 @@ export const ASPECT_RATIOS: AspectRatio[] = [...STANDARD_ASPECT_RATIOS, '1:4', '
  */
 export const IMAGE_SIZES: ImageSize[] = ['512', '1K', '2K', '4K', '8K'];
 
-/** imageConfig.background values (Nano Banana 3). */
+/**
+ * Default request timeout for `generateWithInteractions`, in ms. Google advises
+ * 300 s or more for layers, 4K/8K and SVG output; the call is never retried
+ * (every attempt is a billed generation, spec 3.0 D22), so it gets headroom.
+ */
+export const IMAGE_INTERACTION_TIMEOUT_MS = 600000;
+
+/** imageConfig.background values (Nano Banana 3). *//** imageConfig.background values (Nano Banana 3). */
 export const IMAGE_BACKGROUNDS: ImageBackground[] = ['AUTO', 'TRANSPARENT', 'OPAQUE'];
 
 /** imageConfig.task values (Nano Banana 3). */
 export const IMAGE_TASKS: ImageTask[] = ['UPSCALE', 'SVG_LAYERING'];
 
 /** thinkingConfig.thinkingLevel values across cataloged image models; per model in MODEL_CONSTRAINTS. */
-export const IMAGE_THINKING_LEVELS: ImageThinkingLevel[] = ['MINIMAL', 'MEDIUM', 'HIGH'];
+export const IMAGE_THINKING_LEVELS: ImageThinkingLevel[] = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'];
 
 /** Google Search grounding types (`googleSearch`). */
 export const SEARCH_TYPES: SearchType[] = ['web', 'image'];
@@ -280,9 +287,10 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
     promptMaxLength: 10000,
     inputImagesMax: 14, // 6 object + 5 character references (vendor docs)
     supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
-    // Thinking is always on, but the guide's thinking-level table omits this
-    // model, so no level is accepted. Web search only: Image Search is listed
-    // for NB3, NB2.1 and 3.1 Flash.
+    // The guide's thinking-level table omits this model, but the live battery
+    // (2026-12-13, B14/R6) generated with each of these. Web search only:
+    // Image Search is listed for NB3, NB2.1 and 3.1 Flash.
+    thinkingLevels: ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'],
     searchTypes: ['web'],
     features: {
       textToImage: true,
@@ -438,7 +446,7 @@ function supportersOf(has: (c: ModelConstraint) => unknown): string {
  * (0, 24] and `mediaProcessing` an enum-like name. Pure. The video client
  * throws on any of them; the CLI checks them before uploading.
  */
-export function getVideoUnderstandingViolations(params: { videoMetadata?: { fps?: unknown }; mediaProcessing?: unknown }): Violation[] {
+export function getVideoUnderstandingViolations(params: { videoMetadata?: { fps?: unknown; startOffset?: unknown; endOffset?: unknown }; mediaProcessing?: unknown }): Violation[] {
   const violations: Violation[] = [];
   const fps = params.videoMetadata?.fps;
   if (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 24)) {
@@ -448,6 +456,13 @@ export function getVideoUnderstandingViolations(params: { videoMetadata?: { fps?
   const mp = params.mediaProcessing;
   if (mp !== undefined && (typeof mp !== 'string' || !ENUM_SHAPE.test(mp))) {
     violations.push({ kind: 'shape', param: 'mediaProcessing', value: mp, message: `Invalid mediaProcessing '${String(mp)}': expected a name such as 'STATIC' or 'AGENTIC'` });
+  }
+  // Google: "[start_offset, end_offset, fps] are only supported when
+  // media_processing is set to STATIC" (live battery 2026-12-13, B21).
+  const meta = params.videoMetadata as { fps?: unknown; startOffset?: unknown; endOffset?: unknown } | undefined;
+  const set = (['startOffset', 'endOffset', 'fps'] as const).filter((k) => meta?.[k] !== undefined);
+  if (typeof mp === 'string' && mp.toUpperCase() === 'AGENTIC' && set.length > 0) {
+    violations.push({ kind: 'shape', param: 'videoMetadata', value: set, message: `${set.join(', ')} cannot be combined with mediaProcessing 'AGENTIC' (Google: only with STATIC). Drop them, or use STATIC` });
   }
   return violations;
 }
@@ -533,10 +548,19 @@ export function getModelViolations(model: string, params: ModelValidationParams)
       });
     }
   }
+  if (params.previousInteractionId !== undefined && (typeof params.previousInteractionId !== 'string' || params.previousInteractionId === '')) {
+    shape('previousInteractionId', params.previousInteractionId, 'previousInteractionId must be a non-empty string');
+  }
+  if (params.outputMimeType !== undefined && (typeof params.outputMimeType !== 'string' || !IMAGE_MIME_SHAPE.test(params.outputMimeType))) {
+    shape('outputMimeType', params.outputMimeType, `Invalid outputMimeType '${String(params.outputMimeType)}': expected e.g. 'image/png'`);
+  }
   if (params.mask !== undefined) {
     checkImage('mask', params.mask, 'The mask');
-    if ((params.inputImages ?? []).length === 0) {
-      shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages (CLI: the first --input-image)');
+    // In a chat, or continuing an interaction, the previous turn's image can be
+    // the base: Google accepted a MASK part with no base image in a chat turn
+    // (live battery 2026-12-13, B16).
+    if ((params.inputImages ?? []).length === 0 && !params.chat && params.previousInteractionId === undefined) {
+      shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages (CLI: the first --input-image), or continue a chat or an interaction whose last image it applies to');
     }
   }
 
@@ -586,6 +610,10 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   enumCheck('background', constraints.backgrounds);
   enumCheck('task', constraints.tasks);
   enumCheck('thinkingLevel', constraints.thinkingLevels);
+  if (upper(params.background) === 'TRANSPARENT' && params.outputMimeType === 'image/jpeg') {
+    // Google: TRANSPARENT with image/jpeg returns 400 INVALID_ARGUMENT (image-generation guide).
+    cap('outputMimeType', params.outputMimeType, "background 'TRANSPARENT' needs PNG output; Google rejects it with outputMimeType 'image/jpeg'", ['image/png']);
+  }
 
   if (Array.isArray(params.googleSearch)) {
     for (const t of params.googleSearch) {
@@ -612,14 +640,16 @@ export function getModelViolations(model: string, params: ModelValidationParams)
     if (upscale) {
       if (params.prompt !== undefined) cap('prompt', '(text)', "Upscaling takes images only; Google rejects a prompt with task 'UPSCALE'. Omit prompt");
       if (params.aspectRatio !== undefined) cap('aspectRatio', params.aspectRatio, 'Upscaling keeps each input image\'s aspect ratio; Google rejects aspectRatio with it');
-      if (inputs.length === 0) cap('inputImages', 0, 'Upscaling needs 1-14 input images');
+      // Google: "1 to 14 images, from the request or else the previous model
+      // turn" (live 2026-12-13); a stored interaction can be that turn.
+      if (inputs.length === 0 && params.previousInteractionId === undefined) cap('inputImages', 0, 'Upscaling needs 1-14 input images (or previousInteractionId, to upscale that interaction\'s image)');
       if (params.mask !== undefined) cap('mask', 'mask', 'A mask cannot be combined with upscaling');
     }
     if (params.googleSearch !== undefined) {
       cap('googleSearch', params.googleSearch, `Search tools are not supported with task '${task}'`);
     }
-    if (task === 'SVG_LAYERING' && params.chat) {
-      cap('task', params.task, "task 'SVG_LAYERING' is single-turn only; Google does not support it in a chat");
+    if (task === 'SVG_LAYERING' && (params.chat || params.previousInteractionId !== undefined)) {
+      cap('task', params.task, `task 'SVG_LAYERING' is single-turn only; Google does not support it ${params.chat ? 'in a chat' : 'with previousInteractionId'}`);
     }
   }
   return violations;
@@ -835,7 +865,10 @@ export const OMNI_MODEL_CONSTRAINTS: OmniModelConstraints = {
     maxImages: 6,
     // "Videos from 11 to 15 seconds support 1 reference video (up to 3 seconds
     // long), while videos from 3 to 10 seconds support up to 3" (omni guide,
-    // 2026-12-13). [DOC] only: the free probe could not reach the count check.
+    // 2026-12-13). Live battery: 2 at 12 s refused (after ~31 s); 4 at 8 s
+    // ACCEPTED and generated. The documented ceiling stays: it is what Google
+    // supports, and the guide warns multi-video prompting degrades output.
+    // 'warn' sends more.
     maxReferenceVideos: 3,
     maxReferenceVideosLong: 1,
     tasks: OMNI_TASKS,

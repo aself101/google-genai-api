@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | v0.1.1 (built on branch `release/4.0`; free probes run 2026-12-13; consumer-validate run #1 folded; **paid live battery not run**) |
+| Version | v0.2.0 (built on branch `release/4.0`; free probes and paid live battery run 2026-12-13; consumer-validate run #1 folded) |
 | Date | 2026-12-13 |
 | Target repo | `misc/npm-packages/google-genai-api`, branch `release/4.0` |
 | From → To | 3.0.0 (`099dd73`, published 2026-11-08) → 4.0.0 |
@@ -68,7 +68,11 @@ Rule classification (D30: scope decides):
 
 **D35 — Layer decomposition, segmentation and dense perception ship as documentation, not API.** Google implements each as an edit prompt to NB3 with `background`/`thinkingLevel`, returning several image parts (§1.1). The package already returns every final image part, and the CLI already saves several with `_N` suffixes. So the honest wrapper is the parameters plus a README table of Google's prompts. A `decompose(image, layers)` method would claim a control the API does not give, the same reasoning as 3.0 D19. Alex's note ("Interactions API; large, verify generateContent support first") is answered by §1.1: all three are documented on `generateContent`. The one Interactions-only piece is `response_format.mime_type: "image/png"` (lossless opaque output for depth maps), which is listed as not wrapped.
 
-**D36 — Multi-turn editing is a chat on `generateContent`, not `previous_interaction_id`. Builder's call, flagged for Alex.** Alex's item 5 named `previous_interaction_id`. That field exists only on the Interactions API. Delivering it means a second image transport: an Interactions request builder for every image parameter (`response_format.image_size`, `generation_config.image_config.task`, …), a second response shape (`Interaction.steps` rather than `candidates`), and a second set of wire tests, all in one release. The 3.0 image client, every other item on the list, and Google's own `generateContent` multi-turn guidance (`ai.chats.create`) are on `generateContent`. So 4.0 adds `startChat()` → `GeminiImageChat.send()` over the SDK's `Chat`. The SDK keeps the history and the thought signatures Google requires, and resends them each turn. Config is passed per turn, because the SDK replaces rather than merges config (§1.3). What this gives up compared with `previous_interaction_id`: the history lives in the process, not on Google's side; it cannot be resumed from another process (the CLI's `--chat` works within one run, unlike `--omni-previous`); and input tokens grow per turn. **Recommended next step, if Alex wants server-side continuation: an Interactions-based image client in 4.x/5.0, as its own decision.** Google calls `generateContent` "legacy" in its docs index, but it is not deprecated. Upscaling "the previous turn" without resending images cannot be expressed through the SDK's chat, which refuses an empty message (§1.3). In a chat, an upscale must pass its images.
+**D36 — Multi-turn editing ships two ways: a chat on `generateContent`, and `previous_interaction_id` on the Interactions API (Alex, 2026-12-13).** Alex's item 5 named `previous_interaction_id`, an Interactions-only field. The first build shipped only `startChat()` and flagged the substitution. Alex's ruling, after the trade-off was laid out: "Add it to 4.0 first". So both ship:
+- `startChat()` → `GeminiImageChat.send()` over the SDK's `Chat` on `generateContent`. The history and the thought signatures live in the process and are resent each turn. Config is passed per turn, because the SDK replaces rather than merges config (§1.3). It cannot be resumed elsewhere.
+- `generateWithInteractions()` with `previousInteractionId` (D41). Google stores the history, a later process resumes by id, and only the new turn is sent.
+
+The chat stays because it is Google's documented `generateContent` pattern and works on the response shape every other image call returns. Upscaling "the previous turn" without resending images is possible only on the Interactions path; the SDK's chat refuses an empty message (§1.3).
 
 **D37 — Video understanding: `mediaProcessing` and `videoMetadata.fps`.** `mediaProcessing` is sent uppercase on the video part, beside `fileData` (Google's example). Its shape rule is "an enum-like name". `fps` must be a finite number in (0, 24]: Google's documented range for every model, refused at 30 on `gemini-3.8-flash` [PROBE], so it is a shape rule. It throws `ValidationError`, the first `ValidationError` in the video-understanding client, which had no validation table (README: "it has no constraint table"). Whether `AGENTIC` together with clipping or `fps` is refused, ignored or honoured is [VERIFY]. The client does not block it.
 
@@ -77,6 +81,14 @@ Rule classification (D30: scope decides):
 **D39 — Omni reference videos.** `referenceVideos` is a separate parameter from `video`. They are different roles (a likeness source vs. the clip to edit), and Google forbids combining them. They are sent as video blocks after any edit video and before the images. Capability rules: more than `maxReferenceVideos` (3); more than `maxReferenceVideosLong` (1) when `durationSeconds` is over `interpolationAndExtensionMaxSeconds` (10); any with `video` or `previousInteractionId`. All [DOC]; §1.2 could not reach the count check for free. The 3 s per-clip limit is left to the API, because the client does not know a clip's length. CLI `--omni-ref-video` uploads through the Files API and deletes in `finally`, like `--omni-video`.
 
 **D40 — The CLI's prompt-less run.** `--task UPSCALE` is the one image run without `--prompt`. It makes one request and writes `…_upscale.*`. `--task UPSCALE` with `--prompt` goes to the client like any request: on a model that lists `UPSCALE` it is a capability violation (exit 1, or sent under `--capability-validation warn`). The CLI does not add a rule of its own (run #1, CGC-1). Flags whose rules do not depend on the prompt (`--video-fps`, `--video-processing`, Omni counts and durations) are checked before any upload. `--chat` turns the prompts into turns of one `GeminiImageChat`, with `--input-image`/`--mask` on the first turn only; outside image mode it exits 1. An `image/svg+xml` part is saved as `.svg`. Grounding sources (`groundingChunks[].web.uri`, `.image.sourceUri`) are printed, because Google's display terms require a link to each containing page, and `groundingMetadata` is written to the metadata as `grounding`.
+
+**D41 — `generateWithInteractions`: the image client's Interactions path.** One method on `GoogleGenAIAPI`, not a new client class. It is the same model family, the same parameters and the same validation (`_checkParams`, D30 scope). Only the transport and the result differ, so a second class would split one catalog across two entry points. It mirrors Omni's `generate`:
+- `interactions.create` with `retries: { strategy: 'none' }` (3.0 D22; negative control: without it, one 503 made 5 calls), and `timeout_ms` defaulting to `IMAGE_INTERACTION_TIMEOUT_MS` (10 min; Google advises ≥ 300 s for layers, 4K/8K and SVG).
+- An interaction that is not `completed`, or that completed without an image, throws with `interactionId`. This differs from `generateWithGemini`, which returns an image-less response with a warning (a 1.x contract). The Interactions path has no such contract, and Omni's precedent is to throw.
+- The wire names come from Google's Interactions image guide and SDK 3.9's types: `response_format{type:'image', aspect_ratio, image_size, background, mime_type}`, `generation_config{thinking_level, image_config.task}`, input `annotations[{type:'image_metadata', reference_type}]`, and `tools[{type:'google_search', search_types:['web_search','image_search']}]`. Enum values are lowercase; the package's own params keep the `generateContent` spelling and are converted. Media come before the text, as in Google's examples.
+- Result: `{ interactionId, model, status, images, text?, raw }`. `images` is every image block of the `model_output` steps, in order; `output_image` holds only the last one, which would drop layers. Grounding stays in `raw`.
+
+Interactions-only rules: `outputMimeType` (shape `image/*`); `TRANSPARENT` + `image/jpeg` (capability, from Google's table); `UPSCALE` needs no input image with `previousInteractionId` (Google: "from the request or else the previous model turn"); `SVG_LAYERING` refused with `previousInteractionId` (single turn). CLI: `--interactions`, `--image-previous <id>` (implies it), `--image-mime`; with `--chat`, each prompt continues the previous prompt's id.
 
 ## 5. What did not change
 
@@ -92,7 +104,11 @@ Video-to-image; the Interactions image surface (`previous_interaction_id`, `resp
 
 `npm run verify` (typecheck, build, 534 tests), `check:lifecycle` live and `--offline` (7 ids, all without a shutdown), `check:lifecycle --control` (fails as designed), `check:release`, README tables. Negative controls run in this build: the bare SDK bump (6 failures, D32); per-turn chat config dropped (1 failure, D36); the `MASK` tag dropped (1 failure, D34).
 
-### 7.2 Paid live battery — **not run; waits for Alex's budget call**
+### 7.2 Paid live battery — **run 2026-12-13, ≈ $2.98** ([`../LIVE-BATTERY-2026-12-13.md`](../LIVE-BATTERY-2026-12-13.md))
+
+Every [VERIFY] below was settled except item 11, since no free-tier key was available. Changes made from it: AGENTIC + clipping/fps is a shape rule (B21); a mask may use the previous turn as base (B16, closes CGC-2); 3 Pro thinking levels (B14/R6); the CLI prints the id on its own line (R7). Kept despite evidence: the 3 reference-video ceiling, although Google accepted 4 (B24), because it is the documented support level and `warn` sends more.
+
+Plan as run:
 
 Estimated **≈ $5–8** at Google's 2026-12-13 prices (NB3 1K $0.034, 2K $0.050, 4K $0.113, 8K $0.340 per image; Omni at 360p). Each line settles a [VERIFY]:
 
@@ -121,11 +137,12 @@ WARN: gate min 74 (bored-observer) under 75; average 87. Folded in the same bran
 
 ## 8. Open questions for Alex
 
-- **Q1 (D36).** Is chat-based multi-turn acceptable for 4.0, or should `previous_interaction_id` (an Interactions image client) block the release?
-- **Q2 (§7.2).** Budget for the paid battery (estimate above).
+- ~~Q1 (D36)~~ Settled 2026-12-13: add `previous_interaction_id` to 4.0 (D41).
+- ~~Q2~~ Settled 2026-12-13: $5-8 for the battery.
 - **Q3 (D38).** Confirm: no `@deprecated` on `gemini-3.1-flash-image`.
 
 ## Changelog
 
 - v0.1.0 (2026-12-13): first version, written with the build on `release/4.0`.
+- v0.2.0 (2026-12-13): D36 rewritten after Alex's ruling (both ways ship); D41 added (`generateWithInteractions`); Q1, Q2 settled.
 - v0.1.1 (2026-12-13): §7.3 run #1 folded; D40 amended (UPSCALE+prompt is the client's capability rule, not a CLI exit); §1.2 `mask`/`8K` row marked inconclusive (CGC-3).
