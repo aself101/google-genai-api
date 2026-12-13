@@ -19,8 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # engines.node is >=20; 24 is tested because the range permits it.
-        node: [20, 22, 24]
+        # engines.node is >=22 (since 4.0: @google/genai 3.x requires it); 24 is
+        # tested because the range permits it.
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
 

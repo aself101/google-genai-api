@@ -326,8 +326,8 @@ describe('GoogleGenAIAPI Class', () => {
   describe('parameter validation (spec D3/D5)', () => {
     const ok: GeminiResponse = { candidates: [{ content: { parts: [] } }] };
 
-    it('pins the SDK client to the Gemini Developer API (vertexai: false)', () => {
-      expect(GoogleGenAI).toHaveBeenLastCalledWith({ apiKey: 'AIzaSyTest1234567890123456789012345678', vertexai: false });
+    it('pins the SDK client to the Gemini Developer API (vertexai: false) and v1beta (spec 4.0 D32)', () => {
+      expect(GoogleGenAI).toHaveBeenLastCalledWith({ apiKey: 'AIzaSyTest1234567890123456789012345678', vertexai: false, apiVersion: 'v1beta' });
     });
 
     it('known model + unsupported value: throws ValidationError and never calls the SDK', async () => {

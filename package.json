@@ -87,13 +87,13 @@
   },
   "homepage": "https://github.com/aself101/google-genai-api#readme",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "publishConfig": {
     "access": "public"
   },
   "dependencies": {
-    "@google/genai": "^2.32.0",
+    "@google/genai": "^3.9.0",
     "axios": "^1.20.0",
     "commander": "^11.1.0",
     "dotenv": "^16.3.1",

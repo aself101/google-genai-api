@@ -1,7 +1,7 @@
 name: SDK drift and model lifecycle
 
 # Detection, not prevention (spec D9, D16). A library ships no lockfile, so a
-# consumer resolves whatever @google/genai 2.x minor is current at install time;
+# consumer resolves whatever @google/genai 3.x minor is current at install time;
 # regular CI runs on the lockfile and never sees it. This job does, weekly.
 # It also checks Google's deprecations page for cataloged models that have been
 # given a shutdown date (the package catalogs current models only, spec D2).
@@ -32,10 +32,10 @@ jobs:
 
       - run: npm ci
 
-      # The newest version a ^2.24.0 consumer can install — not @latest, which
-      # moves to 3.x at Google's next major.
-      - name: Install newest @google/genai 2.x
-        run: npm install @google/genai@^2 --no-save
+      # The newest version a ^3.9.0 consumer can install — not @latest, which
+      # moves to 4.x at Google's next major.
+      - name: Install newest @google/genai 3.x
+        run: npm install @google/genai@^3 --no-save
 
       - name: Record resolved SDK version
         run: node -p "'@google/genai ' + JSON.parse(require('fs').readFileSync('node_modules/@google/genai/package.json', 'utf8')).version"
@@ -47,10 +47,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          body="Scheduled SDK-drift run failed against the newest @google/genai 2.x: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body="Scheduled SDK-drift run failed against the newest @google/genai 3.x: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           gh label create sdk-drift --color B60205 --force
           n=$(gh issue list --label sdk-drift --state open --json number --jq '.[0].number')
-          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "SDK drift: tests fail on newest @google/genai 2.x" --label sdk-drift --body "$body"; fi
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "SDK drift: tests fail on newest @google/genai 3.x" --label sdk-drift --body "$body"; fi
 
   model-lifecycle:
     runs-on: ubuntu-latest

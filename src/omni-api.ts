@@ -20,6 +20,7 @@ import winston from 'winston';
 import fs from 'fs/promises';
 import path from 'path';
 import {
+  API_VERSION,
   OMNI_MODELS,
   OMNI_MODEL_CONSTRAINTS,
   OMNI_TIMEOUTS,
@@ -129,7 +130,7 @@ export class GoogleGenAIOmniAPI {
     }
     this.apiKey = apiKey;
     // Pinned to the Gemini Developer API (spec D5; see api.ts).
-    this.client = new GoogleGenAI({ apiKey, vertexai: false });
+    this.client = new GoogleGenAI({ apiKey, vertexai: false, apiVersion: API_VERSION });
     this.defaultModel = OMNI_MODELS.OMNI_1_2_FLASH;
     this.capabilityValidation = options.capabilityValidation ?? 'error';
     this.logger = winston.createLogger({

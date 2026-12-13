@@ -10,7 +10,7 @@
 import { GoogleGenAI } from '@google/genai';
 import type { GenerateContentConfig, ImageConfig } from '@google/genai';
 import winston from 'winston';
-import { redactApiKey, DEFAULT_IMAGE_MODEL, MODEL_CONSTRAINTS, detectGeminiMode, getModelViolations, isKnownImageModel } from './config.js';
+import { API_VERSION, redactApiKey, DEFAULT_IMAGE_MODEL, MODEL_CONSTRAINTS, detectGeminiMode, getModelViolations, isKnownImageModel } from './config.js';
 import { ValidationError, toPublicError, errorMessage } from './errors.js';
 import { noOutputReason } from './no-output.js';
 import type {
@@ -61,8 +61,10 @@ export class GoogleGenAIAPI {
 
     // Pinned to the Gemini Developer API: without `vertexai: false` the SDK
     // switches to Vertex/Enterprise when GOOGLE_GENAI_USE_VERTEXAI or
-    // GOOGLE_GENAI_USE_ENTERPRISE is set in the environment (spec D5).
-    this.client = new GoogleGenAI({ apiKey, vertexai: false });
+    // GOOGLE_GENAI_USE_ENTERPRISE is set in the environment (spec D5). Pinned
+    // to v1beta: SDK 3.x defaults to v1, which has no imageConfig.task and no
+    // Omni (spec 4.0 D32). In code, so GOOGLE_GENAI_API_VERSION cannot move it.
+    this.client = new GoogleGenAI({ apiKey, vertexai: false, apiVersion: API_VERSION });
     this.apiKey = apiKey;
     this.capabilityValidation = options.capabilityValidation ?? 'error';
 

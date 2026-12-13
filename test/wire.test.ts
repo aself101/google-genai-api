@@ -179,6 +179,30 @@ describe('image request on the wire', () => {
   });
 });
 
+describe('API version (spec 4.0 D32)', () => {
+  // SDK 3.x defaults the Gemini Developer API to v1, which rejects
+  // imageConfig.task and lists no Omni model (live 2026-12-13). Every client
+  // pins v1beta in code, which outranks the SDK's environment variable.
+  const videoOk = { candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] } }] };
+  const omniOk = {
+    id: 'v1_abc', status: 'completed', model: 'gemini-omni-1.2-flash', object: 'interaction',
+    steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: 'AAAA' }] }],
+  };
+
+  for (const env of [undefined, 'v1']) {
+    const label = env ? `GOOGLE_GENAI_API_VERSION=${env}` : 'no environment override';
+    it(`all three clients send /v1beta/ (${label})`, async () => {
+      if (env) vi.stubEnv('GOOGLE_GENAI_API_VERSION', env);
+      await api().generateWithGemini({ prompt: 'x' });
+      nextResponse = respondJson(200, videoOk);
+      await new GoogleGenAIVideoAPI('test-key', 'error').generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4' });
+      nextResponse = respondJson(200, omniOk);
+      await new GoogleGenAIOmniAPI('test-key', 'error').generate({ prompt: 'x' });
+      expect(calls.map((c) => c.url.pathname.split('/')[1])).toEqual(['v1beta', 'v1beta', 'v1beta']);
+    });
+  }
+});
+
 describe('image errors from the wire (spec D13)', () => {
   const vendor400 = {
     error: {

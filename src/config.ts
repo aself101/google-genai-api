@@ -60,6 +60,15 @@ export { ValidationError };
 export type { Violation };
 
 /**
+ * API version every client sends (spec 4.0 D32). SDK 3.x defaults the Gemini
+ * Developer API to `v1`, which rejects `imageConfig.task` ("Unknown name
+ * \"task\"", live 2026-12-13) and lists no Omni model. Google's docs require
+ * `v1beta` for background, task, image metadata and 8K. Set in code, it
+ * outranks the SDK's GOOGLE_GENAI_API_VERSION environment variable.
+ */
+export const API_VERSION = 'v1beta';
+
+/**
  * Google GenAI API models. Current models only: a model with an announced
  * shutdown is removed from the package (spec D2) and `npm run check:lifecycle`
  * fails until it is. Removed ids still work — any string is accepted as a model

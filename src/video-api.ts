@@ -17,7 +17,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { File as SdkFile, Part } from '@google/genai';
 import winston from 'winston';
 import axios from 'axios';
-import { MODELS, VIDEO_TIMEOUTS, getGoogleGenAIApiKey, redactApiKey } from './config.js';
+import { API_VERSION, MODELS, VIDEO_TIMEOUTS, getGoogleGenAIApiKey, redactApiKey } from './config.js';
 import { validateVideoPath, pause } from './utils.js';
 import { errorMessage, thrownFields, toPublicError } from './errors.js';
 import { noOutputReason } from './no-output.js';
@@ -93,7 +93,7 @@ export class GoogleGenAIVideoAPI {
 
     this.apiKey = apiKey;
     // Pinned to the Gemini Developer API (spec D5; see api.ts).
-    this.client = new GoogleGenAI({ apiKey, vertexai: false });
+    this.client = new GoogleGenAI({ apiKey, vertexai: false, apiVersion: API_VERSION });
     this.model = MODELS.GEMINI_VIDEO;
 
     // Configure logger
