@@ -808,6 +808,11 @@ export const OMNI_MODEL_CONSTRAINTS: OmniModelConstraints = {
     extendedTotalMaxSeconds: 30,
     editInputMaxSeconds: 15,
     maxImages: 6,
+    // "Videos from 11 to 15 seconds support 1 reference video (up to 3 seconds
+    // long), while videos from 3 to 10 seconds support up to 3" (omni guide,
+    // 2026-12-13). [DOC] only: the free probe could not reach the count check.
+    maxReferenceVideos: 3,
+    maxReferenceVideosLong: 1,
     tasks: OMNI_TASKS,
     features: {
       textToVideo: true,
@@ -888,6 +893,13 @@ export function getOmniViolations(model: string, params: OmniValidationParams): 
     }
   }
   if (params.video !== undefined) checkMedia('video', params.video, 'video', shape);
+  if (params.referenceVideos !== undefined) {
+    if (!Array.isArray(params.referenceVideos)) {
+      shape('referenceVideos', params.referenceVideos, 'referenceVideos must be an array');
+    } else {
+      params.referenceVideos.forEach((ref, i) => checkMedia(`referenceVideos[${i}]`, ref, 'video', shape));
+    }
+  }
   if (params.previousInteractionId !== undefined && (typeof params.previousInteractionId !== 'string' || params.previousInteractionId === '')) {
     shape('previousInteractionId', params.previousInteractionId, 'previousInteractionId must be a non-empty string');
   }
@@ -917,6 +929,19 @@ export function getOmniViolations(model: string, params: OmniValidationParams): 
   }
   if (Array.isArray(params.images) && params.images.length > c.maxImages) {
     cap('images', params.images.length, `Maximum ${c.maxImages} images allowed for ${model}. Got: ${params.images.length}`);
+  }
+  const refs = Array.isArray(params.referenceVideos) ? params.referenceVideos.length : 0;
+  if (refs > 0) {
+    const long = durationOk && params.durationSeconds !== undefined && Number(params.durationSeconds) > c.interpolationAndExtensionMaxSeconds;
+    const max = long ? c.maxReferenceVideosLong : c.maxReferenceVideos;
+    if (refs > max) {
+      cap('referenceVideos', refs, long
+        ? `${model} takes at most ${max} reference video for videos over ${c.interpolationAndExtensionMaxSeconds} s. Got: ${refs}`
+        : `Maximum ${max} reference videos allowed for ${model}. Got: ${refs}`);
+    }
+    if (params.video !== undefined || params.previousInteractionId !== undefined) {
+      cap('referenceVideos', refs, `Reference videos are for new videos only on ${model}; they cannot be combined with ${params.video !== undefined ? 'video' : 'previousInteractionId'} (edit or extend). Use reference images instead`);
+    }
   }
   return v;
 }

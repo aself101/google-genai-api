@@ -8,8 +8,8 @@
  *
  * One call does every mode. Omni reads the mode from the prompt and the
  * inputs: text only, one image to animate, two images as first and last frame,
- * up to six reference images, or an earlier interaction / an uploaded video to
- * edit or extend.
+ * up to six reference images, up to three reference videos, or an earlier
+ * interaction / an uploaded video to edit or extend.
  *
  * @module omni-api
  */
@@ -168,6 +168,7 @@ export class GoogleGenAIOmniAPI {
   private _request(model: string, params: OmniGenerateParams): CreateParams {
     const media: Interactions.Content[] = [];
     if (params.video) media.push(toVideoContent(params.video));
+    for (const ref of params.referenceVideos ?? []) media.push(toVideoContent(ref));
     for (const img of params.images ?? []) media.push(toImageContent(img));
     const request: CreateParams = {
       model,
@@ -216,7 +217,10 @@ export class GoogleGenAIOmniAPI {
     this._checkParams(model, params);
     const request = this._request(model, params);
 
-    const mode = params.previousInteractionId ? `continuing ${params.previousInteractionId}` : `${params.images?.length ?? 0} image(s)${params.video ? ', 1 video' : ''}`;
+    const refs = params.referenceVideos?.length ?? 0;
+    const mode = params.previousInteractionId
+      ? `continuing ${params.previousInteractionId}`
+      : `${params.images?.length ?? 0} image(s)${params.video ? ', 1 video' : ''}${refs ? `, ${refs} reference video(s)` : ''}`;
     this.logger.info(`Starting Omni generation with ${model} (${mode})`);
     this.logger.debug(`Prompt: "${params.prompt.substring(0, 100)}..."`);
 

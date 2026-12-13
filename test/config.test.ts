@@ -409,6 +409,31 @@ describe('Validation Functions', () => {
     });
   });
 
+  describe('getOmniViolations — reference videos (spec 4.0 D39)', () => {
+    const OMNI = OMNI_MODELS.OMNI_1_2_FLASH;
+    const ref = { uri: 'files/r' };
+    const kinds = (model: string, params: Parameters<typeof getOmniViolations>[1]) =>
+      getOmniViolations(model, params).map((v) => [v.kind, v.param]);
+
+    it('3 reference videos at the default duration, or 1 at 15 s: accepted', () => {
+      expect(getOmniViolations(OMNI, { prompt: 'x', referenceVideos: [ref, ref, ref] })).toEqual([]);
+      expect(getOmniViolations(OMNI, { prompt: 'x', referenceVideos: [ref], durationSeconds: 15 })).toEqual([]);
+      expect(getOmniViolations(OMNI, { prompt: 'x', referenceVideos: [ref, ref, ref], durationSeconds: 10 })).toEqual([]);
+    });
+    it('4 references, 2 at 11 s, or any with video / previousInteractionId: capability', () => {
+      expect(kinds(OMNI, { prompt: 'x', referenceVideos: [ref, ref, ref, ref] })).toContainEqual(['capability', 'referenceVideos']);
+      expect(kinds(OMNI, { prompt: 'x', referenceVideos: [ref, ref], durationSeconds: 11 })).toContainEqual(['capability', 'referenceVideos']);
+      expect(kinds(OMNI, { prompt: 'x', referenceVideos: [ref], video: ref })).toContainEqual(['capability', 'referenceVideos']);
+      expect(kinds(OMNI, { prompt: 'x', referenceVideos: [ref], previousInteractionId: 'v1_a' })).toContainEqual(['capability', 'referenceVideos']);
+    });
+    it('a malformed reference is a shape violation for every id; an unknown id gets no count check', () => {
+      for (const model of [OMNI, 'gemini-omni-9']) {
+        expect(kinds(model, { prompt: 'x', referenceVideos: [{ uri: 'files/r', mimeType: 'image/png' }] })).toContainEqual(['shape', 'referenceVideos[0].mimeType']);
+      }
+      expect(getOmniViolations('gemini-omni-9', { prompt: 'x', referenceVideos: [ref, ref, ref, ref] })).toEqual([]);
+    });
+  });
+
   describe('getModelViolations — capability (known ids only)', () => {
     it('rejects a ratio the model does not list', () => {
       const [v] = getModelViolations(MODELS.GEMINI_3_PRO, { prompt: 'x', aspectRatio: '8:1' });

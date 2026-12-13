@@ -263,9 +263,20 @@ export interface VideoGenerateParams {
   fileUri: string;
   /** Video MIME type */
   mimeType: string;
-  /** Optional video clipping metadata */
+  /** Optional video clipping and frame-rate metadata */
   videoMetadata?: VideoClipMetadata;
+  /**
+   * How the model reads the video (`Part.mediaProcessing`). `STATIC` (Google's
+   * default): frames at a fixed rate, all in context; best for short clips.
+   * `AGENTIC`: the model navigates the timeline and loads only what the prompt
+   * needs; best for long videos, up to 88% fewer tokens (Google). Clipping and
+   * `fps` are documented for `STATIC`.
+   */
+  mediaProcessing?: VideoMediaProcessing | (string & {});
 }
+
+/** `Part.mediaProcessing` for video understanding. */
+export type VideoMediaProcessing = 'STATIC' | 'AGENTIC';
 
 /**
  * Video clipping metadata for time-based analysis.
@@ -275,6 +286,8 @@ export interface VideoClipMetadata {
   startOffset?: string;
   /** End offset (e.g., "90s") */
   endOffset?: string;
+  /** Frames sampled per second, in (0, 24] (Google's default 1). Below 1 suits long, mostly static video */
+  fps?: number;
 }
 
 // ==================== RESPONSE TYPES ====================
@@ -614,6 +627,13 @@ export interface OmniGenerateParams {
   images?: OmniImageInput[];
   /** A video to edit or extend (up to 15 s). One video per request. */
   video?: OmniVideoInput;
+  /**
+   * Reference videos for a new video (up to 3, each up to 3 s; only 1 when
+   * `durationSeconds` is over 10). Best for visual likeness; their audio is
+   * ignored. Not with `video` or `previousInteractionId`: Google supports
+   * reference videos for new generation only. Say in the prompt how to use each.
+   */
+  referenceVideos?: OmniVideoInput[];
   /** Continue an earlier interaction: edit or extend the video it produced */
   previousInteractionId?: string;
   aspectRatio?: OmniAspectRatio | (string & {});
@@ -677,6 +697,10 @@ export interface OmniModelConstraint {
   /** Longest input video for editing (seconds) */
   editInputMaxSeconds: number;
   maxImages: number;
+  /** Most reference videos for a duration up to `interpolationAndExtensionMaxSeconds` */
+  maxReferenceVideos: number;
+  /** Most reference videos for a longer duration */
+  maxReferenceVideosLong: number;
   tasks: OmniTask[];
   features: {
     textToVideo: boolean;
@@ -791,6 +815,8 @@ export interface CliOptions {
   omniImage?: string[];
   /** Omni input video (uploaded through the Files API) to edit or extend */
   omniVideo?: string;
+  /** Omni reference videos (uploaded through the Files API) for a new video */
+  omniRefVideo?: string[];
   /** Omni interaction to continue (edit or extend its video) */
   omniPrevious?: string;
   /** Omni task fallback */

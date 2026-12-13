@@ -19,7 +19,8 @@ import winston from 'winston';
 import axios from 'axios';
 import { API_VERSION, MODELS, VIDEO_TIMEOUTS, getGoogleGenAIApiKey, redactApiKey } from './config.js';
 import { validateVideoPath, pause } from './utils.js';
-import { errorMessage, thrownFields, toPublicError } from './errors.js';
+import { ValidationError, errorMessage, thrownFields, toPublicError } from './errors.js';
+import type { Violation } from './errors.js';
 import { noOutputReason } from './no-output.js';
 import type {
   FileInfo,
@@ -298,7 +299,7 @@ export class GoogleGenAIVideoAPI {
   async generateFromVideo(params: VideoGenerateParams): Promise<GeminiResponse> {
     this._verifyApiKey();
 
-    const { prompt, fileUri, mimeType, videoMetadata } = params;
+    const { prompt, fileUri, mimeType, videoMetadata, mediaProcessing } = params;
 
     if (!prompt || typeof prompt !== 'string') {
       throw new Error('Prompt is required and must be a string');
@@ -309,6 +310,17 @@ export class GoogleGenAIVideoAPI {
     if (!mimeType) {
       throw new Error('MIME type is required');
     }
+    // Shape rules (spec 4.0 D37): both hold for every model Google documents.
+    const violations: Violation[] = [];
+    const fps = videoMetadata?.fps;
+    if (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 24)) {
+      // Google: "Valid fps values are in (0, 24]"; 30 is refused live ("fps must be less than or equal to 24").
+      violations.push({ kind: 'shape', param: 'videoMetadata.fps', value: fps, message: `fps must be a number in (0, 24]. Got: ${String(fps)}` });
+    }
+    if (mediaProcessing !== undefined && (typeof mediaProcessing !== 'string' || !/^[A-Za-z][A-Za-z_]*$/.test(mediaProcessing))) {
+      violations.push({ kind: 'shape', param: 'mediaProcessing', value: mediaProcessing, message: `Invalid mediaProcessing '${String(mediaProcessing)}': expected 'STATIC' or 'AGENTIC'` });
+    }
+    if (violations.length > 0) throw new ValidationError(violations);
 
     this.logger.debug(
       `Generating from video: ${redactApiKey(fileUri)} with prompt: "${prompt.substring(0, 50)}..."`
@@ -321,8 +333,10 @@ export class GoogleGenAIVideoAPI {
     const videoPart: Part = { fileData: { fileUri, mimeType } };
     if (videoMetadata) {
       videoPart.videoMetadata = videoMetadata;
-      this.logger.debug(`Using video clipping: ${JSON.stringify(videoMetadata)}`);
+      this.logger.debug(`Using video metadata: ${JSON.stringify(videoMetadata)}`);
     }
+    // On the part, beside fileData (Google's example), sent uppercase.
+    if (mediaProcessing !== undefined) videoPart.mediaProcessing = mediaProcessing.toUpperCase() as Part['mediaProcessing'];
 
     const contents = [{ text: prompt }, videoPart];
 

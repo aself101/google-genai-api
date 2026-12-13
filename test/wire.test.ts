@@ -420,6 +420,36 @@ describe('video understanding request on the wire', () => {
   });
 });
 
+describe('video understanding: mediaProcessing and fps (spec 4.0 D37)', () => {
+  const ok = { candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] } }] };
+  const video = () => new GoogleGenAIVideoAPI('test-key', 'error');
+
+  it('mediaProcessing (sent uppercase) and fps travel on the video part', async () => {
+    nextResponse = respondJson(200, ok);
+    await video().generateFromVideo({
+      prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4',
+      mediaProcessing: 'agentic', videoMetadata: { fps: 0.5, startOffset: '0s' },
+    });
+    const part = only().body.contents[0].parts[1];
+    expect(part.mediaProcessing).toBe('AGENTIC');
+    expect(part.videoMetadata).toEqual({ fps: 0.5, startOffset: '0s' });
+  });
+
+  it('neither set → no mediaProcessing on the part', async () => {
+    nextResponse = respondJson(200, ok);
+    await video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4' });
+    expect(only().body.contents[0].parts[1]).toEqual({ fileData: { fileUri: 'files/abc', mimeType: 'video/mp4' } });
+  });
+
+  for (const fps of [0, -1, 30, Number.NaN]) {
+    it(`fps ${fps} is refused before the network (Google: (0, 24]; 30 refused live)`, async () => {
+      const err = await rejection(video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4', videoMetadata: { fps } }));
+      expect(err.name).toBe('ValidationError');
+      expect(calls).toHaveLength(0);
+    });
+  }
+});
+
 describe('Omni request on the wire (spec 3.0 D19, D22)', () => {
   const OMNI_OK = {
     id: 'v1_abc',
@@ -472,6 +502,22 @@ describe('Omni request on the wire (spec 3.0 D19, D22)', () => {
     await omni().generate({ prompt: 'extend', video: { uri: 'https://generativelanguage.googleapis.com/v1beta/files/v1', mimeType: 'video/mp4' }, images: [img] });
     expect(only().body.input.map((b: { type: string }) => b.type)).toEqual(['video', 'image', 'text']);
     expect(only().body.input[0]).toEqual({ type: 'video', uri: 'https://generativelanguage.googleapis.com/v1beta/files/v1', mime_type: 'video/mp4' });
+  });
+
+  it('referenceVideos → video blocks after the edit video slot, before images (spec 4.0 D39)', async () => {
+    await omni().generate({ prompt: 'use the dancer from the reference videos', referenceVideos: [{ uri: 'files/r1' }, { uri: 'files/r2', mimeType: 'video/mp4' }], images: [img], durationSeconds: 8 });
+    expect(only().body.input).toEqual([
+      { type: 'video', uri: 'files/r1' },
+      { type: 'video', uri: 'files/r2', mime_type: 'video/mp4' },
+      { type: 'image', data: img.data, mime_type: 'image/png' },
+      { type: 'text', text: 'use the dancer from the reference videos' },
+    ]);
+  });
+
+  it('reference videos with previousInteractionId, or 2 at 12 s, never reach the network', async () => {
+    await expect(omni().generate({ prompt: 'x', referenceVideos: [{ uri: 'files/r1' }], previousInteractionId: 'v1_abc' })).rejects.toThrow('new videos only');
+    await expect(omni().generate({ prompt: 'x', referenceVideos: [{ uri: 'files/r1' }, { uri: 'files/r2' }], durationSeconds: 12 })).rejects.toThrow('at most 1 reference video');
+    expect(calls).toHaveLength(0);
   });
 
   it('previousInteractionId and store map to their wire names', async () => {
