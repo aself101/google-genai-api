@@ -1,24 +1,95 @@
 > ## AI Agent Context
-> Get the complete documentation index at: https://aistudio.google.com/llms.txt
-> Use this file to discover all available pages.
-> For the full documentation in a single file, fetch: https://aistudio.google.com/llms-full.txt
+> - Full documentation index: https://aistudio.google.com/llms.txt
+> - Gemini Docs MCP server (consistent live info): https://gemini-api-docs-mcp.dev
+> - Coding agent skills & setup guide: https://aistudio.google.com/docs/coding-agents.md
+> - Step-by-step agent setup instructions: https://aistudio.google.com/docs/agent-setup-prompt.md
 
 # Models
 
+Not sure where to start? Read [Choosing a model](/docs/choosing-a-model) to
+compare reasoning depth, speed, and cost across Gemini models, or see
+[Latest Gemini models](/docs/latest-model).
+
 ## Gemini 4  {% id="gemini-4" %}
 
-{% card-grid columns="2" %}
-  {% card description="Our flagship reasoning model with a shared 1M context window and long decodes up to 1M tokens." title="Gemini 4 Argon" variant="model-card" %}
+{% card-grid columns="3" %}
+  {% card description="Our strongest reasoning model, built for complex software engineering, multimodal knowledge work, scientific reasoning, and cybersecurity defense." title="Gemini 4 Carbon" variant="model-card" %}
   {% section class="model-specs" %}
-  *   *Model code* **gemini-4-argon**
+  *   *Model code* **gemini-4-carbon**
   *   *Context* **1M tokens**
-  *   *Max output* **65K / 1M tokens**
-  *   *Modalities* **Text, Image, Audio, Video, PDF**
+  *   *Max output* **64K / 1M tokens**
+  *   *Modalities* **Text, Image, Audio, Video, Documents (PDF, Office, OpenDocument)**
 
   {% /section %}
 
   {% section class="card-actions" %}
-  {% button href="https://aistudio.google.com/prompts/new_chat?model=gemini-4-argon" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-argon" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
+  {% button href="https://aistudio.google.com/prompts/new_chat?model=gemini-4-carbon" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-carbon" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
+
+  {% /section %}
+
+  {% /card %}
+
+  {% card description="Frontier-level intelligence with fast end-to-end task completion across complex software engineering, knowledge work, and science workflows." title="Gemini 4 Neon" variant="model-card" %}
+  {% section class="model-specs" %}
+  *   *Model code* **gemini-4-neon**
+  *   *Context* **1M tokens**
+  *   *Max output* **64K / 1M tokens**
+  *   *Modalities* **Text, Image, Audio, Video, Documents (PDF, Office, OpenDocument)**
+
+  {% /section %}
+
+  {% section class="card-actions" %}
+  {% button href="https://aistudio.google.com/prompts/new_chat?model=gemini-4-neon" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-neon" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
+
+  {% /section %}
+
+  {% /card %}
+
+  {% card description="Brings cutting-edge intelligence to everyone, with speed and efficiency for everyday coding and agentic workflows." title="Gemini 4 Hydrogen" variant="model-card" %}
+  {% section class="model-specs" %}
+  *   *Model code* **gemini-4-hydrogen**
+  *   *Context* **1M tokens**
+  *   *Max output* **64K / 1M tokens**
+  *   *Modalities* **Text, Image, Audio, Video, Documents (PDF, Office, OpenDocument)**
+
+  {% /section %}
+
+  {% section class="card-actions" %}
+  {% button href="https://aistudio.google.com/prompts/new_chat?model=gemini-4-hydrogen" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-hydrogen" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
+
+  {% /section %}
+
+  {% /card %}
+
+  {% card description="Real-time multimodal audio model with fast default responses, optional configurable thinking levels, over 2,000 expressive voices, and Proactive Video." title="Gemini 4 Live" variant="model-card" %}
+  {% section class="model-specs" %}
+  *   *Model code* **gemini-4-live**
+  *   *API* **Live API (WebSocket) only**
+  *   *Context* **128K tokens**
+  *   *Max output* **64K tokens**
+  *   *Modalities* **Audio, Video, Image, Text**
+
+  {% /section %}
+
+  {% section class="card-actions" %}
+  {% button href="https://aistudio.google.com/live?model=gemini-4-live" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-live" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
+
+  {% /section %}
+
+  {% /card %}
+
+  {% card description="Real-time speech-to-speech translation across 70+ languages, starting in under two seconds with instant voice replication or over 2,000 preset voices." title="Gemini 4 Live Translate" variant="model-card" %}
+  {% section class="model-specs" %}
+  *   *Model code* **gemini-4-live-translate**
+  *   *API* **Live API (WebSocket) only**
+  *   *Context* **16K tokens**
+  *   *Max output* **32K tokens**
+  *   *Modalities* **Audio input (speech); Audio & Text (transcript) output**
+
+  {% /section %}
+
+  {% section class="card-actions" %}
+  {% button href="https://aistudio.google.com/live?model=gemini-4-live-translate" variant="primary" %}Try in AI Studio{% /button %} {% button href="/docs/models/gemini-4-live-translate" icon="arrow_forward" tooltip="View models" variant="icon-primary" /%}
 
   {% /section %}
 
@@ -28,24 +99,64 @@
 
 ## All Gemini 4 models  {% id="all-gemini-4-models" %}
 
+{% callout type="caution" %}
+  `gemini-4-argon` is [deprecated](/docs/deprecations#gemini-4-models). Effective
+  December 15, 2026, it will no longer be available to select in Google AI
+  Studio. API requests to `gemini-4-argon` will automatically route to
+  [`gemini-4-carbon`](/docs/models/gemini-4-carbon) at
+  [Gemini 4 Carbon rates](/docs/pricing#gemini-4-carbon). Update your model string
+  to `gemini-4-carbon`, or use [`gemini-4-neon`](/docs/models/gemini-4-neon) for
+  faster responses. Review the
+  [Gemini 4 Carbon migration guide](/docs/whats-new-gemini-4-carbon#migrate-from-gemini-4-argon)
+  or the
+  [Gemini 4 Neon migration guide](/docs/whats-new-gemini-4-neon#migrate-from-gemini-4)
+  before December 15, 2026.
+
+{% /callout %}
+
 {% table variant="model" %}
   * Model
   * Endpoint
 
   ---
 
-  * [Gemini 4 Argon](/docs/models/gemini-4-argon)
+  * [Gemini 4 Carbon](/docs/models/gemini-4-carbon)
+  * `gemini-4-carbon`
+
+  ---
+
+  * [Gemini 4 Neon](/docs/models/gemini-4-neon)
+  * `gemini-4-neon`
+
+  ---
+
+  * [Gemini 4 Hydrogen](/docs/models/gemini-4-hydrogen)
+  * `gemini-4-hydrogen`
+
+  ---
+
+  * [Gemini 4 Argon](/docs/models/gemini-4-argon) (Deprecated)
   * `gemini-4-argon`
+
+  ---
+
+  * [Gemini 4 Live](/docs/models/gemini-4-live) (Live API / WebSocket only)
+  * `gemini-4-live`
+
+  ---
+
+  * [Gemini 4 Live Translate](/docs/models/gemini-4-live-translate) (Live API / WebSocket only; audio input)
+  * `gemini-4-live-translate`
 {% /table %}
 
 ## Gemini 3  {% id="gemini-3" %}
 
 {% card-grid %}
-  {% card badge="New" description="Our most intelligent Flash model, engineered for long-horizon software engineering, autonomous agents, and complex enterprise workflows." href="/docs/models/gemini-3.8-flash" icon="spark" title="Gemini 3.8 Flash" variant="model" /%}
+  {% card badge="Stable" description="Our previous-generation Flash model for software engineering, autonomous agents, and complex enterprise workflows." href="/docs/models/gemini-3.8-flash" icon="spark" title="Gemini 3.8 Flash" variant="model" /%}
 
-  {% card badge="New" description="Default Live API model for most low-latency voice agent experiences without reasoning delays." href="/docs/models/gemini-3.8-live" icon="settings_voice" title="Gemini 3.8 Live" variant="model" /%}
+  {% card badge="Stable" description="Previous-generation Live API model for low-latency voice agent experiences." href="/docs/models/gemini-3.8-live" icon="settings_voice" title="Gemini 3.8 Live" variant="model" /%}
 
-  {% card badge="New" description="High-reasoning Live API model for voice interactions, recommended when higher background reasoning is required." href="/docs/models/gemini-3.8-live-extended-thinking" icon="psychology" title="Gemini 3.8 Live Extended Thinking" variant="model" /%}
+  {% card badge="Stable" description="Previous-generation Live API model with background reasoning for voice interactions." href="/docs/models/gemini-3.8-live-extended-thinking" icon="psychology" title="Gemini 3.8 Live Extended Thinking" variant="model" /%}
 
   {% card badge="New" description="Flagship creative text-to-speech model for studio-grade voice fidelity, expressive acting, Voice design, and Voice replication." href="/docs/models/gemini-3.8-flash-tts" icon="graphic_eq" title="Gemini 3.8 Flash TTS" variant="model" /%}
 
@@ -57,7 +168,9 @@
 
   {% card badge="Stable" description="Frontier-class performance rivaling larger models at a fraction of the cost." href="/docs/models/gemini-3.1-flash-lite" icon="bolt" title="Gemini 3.1 Flash-Lite" variant="model" /%}
 
-  {% card badge="New" description="High-efficiency image generation and editing model with improved visual quality, typography, and multi-turn consistency." href="/docs/models/gemini-nano-banana-2.1" icon="banana_spark" title="Nano Banana 2.1" variant="model" /%}
+  {% card badge="New" description="Image generation and editing model with native alpha transparency, layer decomposition, and object segmentation across 1K, 2K, 4K, and 8K resolutions." href="/docs/models/gemini-nano-banana-3" icon="banana_spark" title="Nano Banana 3" variant="model" /%}
+
+  {% card badge="Stable" description="High-efficiency image generation and editing model with improved visual quality, typography, and multi-turn consistency." href="/docs/models/gemini-nano-banana-2.1" icon="banana_spark" title="Nano Banana 2.1" variant="model" /%}
 
   {% card badge="Stable" description="Powerful, high-efficiency image generation and editing, optimized for speed and high-volume use cases." href="/docs/models/gemini-3.1-flash-image" icon="banana_spark" title="Nano Banana 2" variant="model" /%}
 
@@ -65,15 +178,21 @@
 
   {% card badge="Stable" description="State-of-the-art image generation and editing models for highly contextual native image creation." href="/docs/models/gemini-3-pro-image" icon="banana_spark" title="Nano Banana Pro" variant="model" /%}
 
-  {% card badge="Stable" description="Low-latency speech-to-text model with utterance-based language detection, speaker diarization, and word timestamps." href="/docs/models/gemini-3.5-transcribe" icon="speech_to_text" title="Gemini 3.5 Transcribe" variant="model" /%}
+  {% card badge="New" description="Speech-to-text model for pre-recorded audio up to 8 hours with word-level timestamps, speaker diarization, 1,000-term custom vocabulary, and Smart transcription." href="/docs/models/gemini-transcribe-1" icon="speech_to_text" title="Gemini Transcribe 1" variant="model" /%}
+
+  {% card badge="New" description="Low-latency real-time streaming speech-to-text model on the Live API with 8 kHz telephony support, custom vocabulary, and Smart transcription." href="/docs/models/gemini-transcribe-live-1" icon="settings_voice" title="Gemini Transcribe Live 1" variant="model" /%}
+
+  {% card badge="Stable" description="Previous-generation speech-to-text model. We recommend updating to Gemini Transcribe 1 or Gemini Transcribe Live 1." href="/docs/models/gemini-3.5-transcribe" icon="speech_to_text" title="Gemini 3.5 Transcribe" variant="model" /%}
 
   {% card badge="New" description="Generate and edit up to 15 seconds of video with native audio, keyframe interpolation, video extension, and character consistency." href="/docs/models/gemini-omni-flash" icon="movie_filter" title="Gemini Omni Flash" variant="model" /%}
 
+  {% card badge="New" description="Stream real-time, steerable 24 fps interactive worlds with synchronized 48 kHz stereo audio over WebRTC and WebSockets." href="/docs/models/genie-4" icon="movie_filter" title="Genie 4" variant="model" /%}
+
   {% card badge="Preview" description="Frontier-class performance rivaling larger models at a fraction of the cost." href="/docs/models/gemini-3-flash-preview" icon="spark" title="Gemini 3 Flash" variant="model" /%}
 
-  {% card badge="Preview" description="Low-latency, real-time speech to speech translation model that supports 70+ languages." href="/docs/models/gemini-3.5-live-translate-preview" icon="translate" title="Gemini 3.5 Live Translate" variant="model" /%}
+  {% card badge="Preview" description="Previous-generation real-time speech-to-speech translation model. We recommend updating to Gemini 4 Live Translate." href="/docs/models/gemini-3.5-live-translate-preview" icon="translate" title="Gemini 3.5 Live Translate" variant="model" /%}
 
-  {% card badge="Preview" description="Legacy Live API preview model. We recommend updating to Gemini 3.8 Live." href="/docs/models/gemini-3.1-flash-live-preview" icon="settings_voice" title="Gemini 3.1 Flash Live" variant="model" /%}
+  {% card badge="Preview" description="Legacy Live API preview model. We recommend updating to Gemini 4 Live." href="/docs/models/gemini-3.1-flash-live-preview" icon="settings_voice" title="Gemini 3.1 Flash Live" variant="model" /%}
 
   {% card badge="Preview" description="Legacy TTS preview model. We recommend updating to Gemini 3.8 Flash TTS or Gemini 3.8 Flash-Lite TTS." href="/docs/models/gemini-3.1-flash-tts-preview" icon="graphic_eq" title="Gemini 3.1 Flash TTS" variant="model" /%}
 
@@ -127,6 +246,11 @@
 
   ---
 
+  * [Nano Banana 3](/docs/models/gemini-nano-banana-3)
+  * `gemini-nano-banana-3`
+
+  ---
+
   * [Nano Banana 2.1](/docs/models/gemini-nano-banana-2.1)
   * `gemini-nano-banana-2.1`
 
@@ -154,8 +278,7 @@
   ---
 
   * [Gemini Omni Flash](/docs/models/gemini-omni-flash)
-  * `gemini-omni-1.2-flash`   
-    `gemini-omni-1.1-flash`
+  * `gemini-omni-1.2-flash`
 
   ---
 
@@ -186,14 +309,14 @@
 ## Gemini 2.5 Flash  {% id="gemini-25-flash" %}
 
 {% callout type="caution" %}
-  `gemini-2.5-flash` is [deprecated](/docs/deprecations#gemini-2.5-flash-models)
-  and is no longer available to select in Google AI Studio (API access to the 2.5
-  models is limited to existing users). Effective December 1, 2026, all API
-  requests to `gemini-2.5-flash` will automatically route to
+   `gemini-2.5-flash` is
+  [deprecated](/docs/deprecations#gemini-2.5-flash-models) and no longer available
+  to select in Google AI Studio. API requests to `gemini-2.5-flash` automatically
+  route to its replacement,
   [`gemini-3.5-flash-lite`](/docs/models/gemini-3.5-flash-lite). Update your model
   string to `gemini-3.5-flash-lite` and review the
-  [Gemini 3.5 Flash-Lite migration guide](/docs/whats-new-gemini-3.6#migrate-to-gemini-3-5-flash-lite)
-  before December 1, 2026.
+  [Gemini 3.5 Flash-Lite migration guide](/docs/whats-new-gemini-3.6#migrate-to-gemini-3-5-flash-lite).
+  
 
 {% /callout %}
 
@@ -201,13 +324,6 @@
   * Model
   * Description
   * Endpoint
-
-  ---
-
-  * [Gemini 2.5 Flash](/docs/models/gemini-2.5-flash)
-  * Our best price-performance model for low-latency, high-volume tasks that
-    require reasoning.
-  * `gemini-2.5-flash`
 
   ---
 
@@ -234,12 +350,12 @@
 ## Gemini 2.5 Flash-Lite  {% id="gemini-25-flash-lite" %}
 
 {% callout type="note" %}
-  To ensure reliable performance for everyone, we are limiting access to the 2.5
-  models to users who have actively used them in the past. `gemini-2.5-flash-lite`
-  is not deprecated and will continue to be served until further notice through
-  the API. For any new projects, use our latest models: 3.5 Flash-Lite or 3.8
-  Flash. This helps us maintain sufficient capacity for both ongoing legacy
-  workflows and new applications.
+   To ensure reliable performance for everyone, we are
+  limiting access to the 2.5 models to users who have actively used them in the
+  past. `gemini-2.5-flash-lite` is not deprecated and will continue to be served
+  until further notice through the API. For any new projects, use our latest
+  models: Gemini 4 Hydrogen or 3.5 Flash-Lite. This helps us maintain sufficient
+  capacity for both ongoing legacy workflows and new applications. 
 
 {% /callout %}
 
@@ -258,14 +374,13 @@
 ## Gemini 2.5 Pro  {% id="gemini-25-pro" %}
 
 {% callout type="caution" %}
-  `gemini-2.5-pro` is [deprecated](/docs/deprecations#gemini-2.5-pro-models) and
-  is no longer available to select in Google AI Studio (API access to the 2.5
-  models is limited to existing users). Effective December 1, 2026, all API
-  requests to `gemini-2.5-pro` will automatically route to
-  [`gemini-3.8-flash`](/docs/models/gemini-3.8-flash). Update your model string to
-  `gemini-3.8-flash` and review the
-  [Gemini 3.8 Flash migration guide](/docs/whats-new-gemini-3.8#migrate-to-gemini-3-8-flash)
-  before December 1, 2026.
+   `gemini-2.5-pro` is
+  [deprecated](/docs/deprecations#gemini-2.5-pro-models) and no longer available
+  to select in Google AI Studio. API requests to `gemini-2.5-pro` automatically
+  route to its replacement, [`gemini-3.8-flash`](/docs/models/gemini-3.8-flash).
+  Update your model string to `gemini-3.8-flash` and review the
+  [Gemini 3.8 Flash migration guide](/docs/whats-new-gemini-3.8#migrate-to-gemini-3-8-flash).
+  
 
 {% /callout %}
 
@@ -273,13 +388,6 @@
   * Model
   * Description
   * Endpoint
-
-  ---
-
-  * [Gemini 2.5 Pro](/docs/models/gemini-2.5-pro)
-  * Our most advanced model for complex tasks, featuring deep reasoning and
-    coding capabilities in the 2.5 family.
-  * `gemini-2.5-pro`
 
   ---
 
@@ -301,16 +409,51 @@ listed in other sections*
 
   ---
 
+  * [Gemini 4 Live](/docs/models/gemini-4-live)
+  * Unified real-time multimodal audio model with fast default responses,
+    configurable thinking levels, over 2,000 expressive voices, and Proactive
+    Video. **Live API (WebSocket) only** (`BidiGenerateContent`; does not
+    support `generateContent` or the Interactions API).
+  * `gemini-4-live`
+
+  ---
+
+  * [Gemini 4 Live Translate](/docs/models/gemini-4-live-translate)
+  * Real-time speech-to-speech translation across 70+ languages, starting in
+    under two seconds with instant voice replication or over 2,000 preset
+    voices. **Live API (WebSocket) only** (`BidiGenerateContent`) with
+    **audio-only input**; does not support `generateContent` or the Interactions
+    API.
+  * `gemini-4-live-translate`
+
+  ---
+
+  * [Gemini Transcribe 1](/docs/models/gemini-transcribe-1)
+  * Speech-to-text model for pre-recorded audio up to 8 hours with word-level
+    timestamps, 8-speaker diarization, 1,000-term custom vocabulary, and Smart
+    transcription across up to 93 languages.
+  * `gemini-transcribe-1`
+
+  ---
+
+  * [Gemini Transcribe Live 1](/docs/models/gemini-transcribe-live-1)
+  * Low-latency streaming speech-to-text model on the Live API supporting 8 kHz
+    and 16 kHz PCM audio, 1,000-term custom vocabulary, and Smart transcription
+    across 88 languages.
+  * `gemini-transcribe-live-1`
+
+  ---
+
   * [Gemini 3.8 Live](/docs/models/gemini-3.8-live)
-  * The default option for most low-latency voice agent experiences and real-time
-    dialogue without reasoning delays.
+  * Previous-generation Live API model for low-latency voice agent experiences.
+    We recommend updating to Gemini 4 Live.
   * `gemini-3.8-live`
 
   ---
 
   * [Gemini 3.8 Live Extended Thinking](/docs/models/gemini-3.8-live-extended-thinking)
-  * Our high-reasoning audio-to-audio model, recommended when higher background
-    reasoning is required during live interactions.
+  * Previous-generation Live API model with background reasoning for voice
+    interactions. We recommend updating to Gemini 4 Live.
   * `gemini-3.8-live-extended-thinking`
 
   ---
@@ -330,7 +473,7 @@ listed in other sections*
   ---
 
   * [Gemini 3.1 Flash Live](/docs/models/gemini-3.1-flash-live-preview)
-  * Legacy audio-to-audio preview model. We recommend updating to Gemini 3.8 Live.
+  * Legacy audio-to-audio preview model. We recommend updating to Gemini 4 Live.
   * `gemini-3.1-flash-live-preview`
 
   ---
@@ -374,6 +517,14 @@ already be listed in other sections*
 
   ---
 
+  * [Nano Banana 3](/docs/models/gemini-nano-banana-3)
+  * Image generation and editing model with native alpha transparency, layer
+    decomposition, and object segmentation across 1K, 2K, 4K, and 8K
+    resolutions.
+  * `gemini-nano-banana-3`
+
+  ---
+
   * [Nano Banana 2.1](/docs/models/gemini-nano-banana-2.1)
   * High-efficiency image generation and editing model with improved visual
     quality, typography, and multi-turn consistency.
@@ -403,11 +554,17 @@ already be listed in other sections*
 
   ---
 
+  * [Genie 4](/docs/models/genie-4)
+  * Real-time interactive world generation streaming 24 fps 16:9 video with
+    synchronized 48 kHz stereo audio over WebRTC and WebSockets.
+  * `genie-4`
+
+  ---
+
   * [Gemini Omni Flash](/docs/models/gemini-omni-flash)
   * Fast video generation and editing up to 15 seconds with native audio,
     keyframe interpolation, and video extension.
-  * `gemini-omni-1.2-flash`   
-    `gemini-omni-1.1-flash`
+  * `gemini-omni-1.2-flash`
 
   ---
 
@@ -427,6 +584,22 @@ already be listed in other sections*
 
 *This section contains all music generation models, including ones that may
 already be listed in other sections*
+
+{% callout type="caution" %}
+  `lyria-realtime-exp` and the [Live Music API](/api-reference/live-music)
+  (`BidiGenerateMusic` endpoint) are
+  [deprecated](/docs/deprecations#lyria-preview-models) and will shut down on
+  December 15, 2026. Starting on that date, `lyria-realtime-exp` will no longer be
+  available in the Gemini API or Google AI Studio. API requests to
+  `lyria-realtime-exp` will fail and won't reroute automatically.
+
+  Remove or disable calls to `lyria-realtime-exp` and the Live Music API before
+  December 15, 2026. For non-real-time music generation, use the
+  [`lyria-3.5`](/docs/models/lyria-3.5) or
+  [`lyria-3-clip-preview`](/docs/models/lyria-3-clip-preview) models. See
+  [Generate music with Lyria 3.5](/docs/music-generation).
+
+{% /callout %}
 
 {% table variant="model" %}
   * Model
@@ -455,9 +628,9 @@ already be listed in other sections*
 
   ---
 
-  * [Lyria RealTime](/docs/models/lyria-realtime-exp)
-  * High-fidelity music generation model providing granular creative control and
-    real-time streaming capabilities.
+  * [Lyria RealTime](/docs/models/lyria-realtime-exp) (Deprecated)
+  * Deprecated experimental real-time streaming music generation model. This
+    model will shut down on December 15, 2026, with no automatic rerouting.
   * `lyria-realtime-exp`
 {% /table %}
 
@@ -499,6 +672,13 @@ already be listed in other sections*
 
   ---
 
+  * [Gemini Decision 1](/docs/models/gemini-decision-1)
+  * Fast, calibrated multimodal yes/no, choice, and score decisions with zero
+    output tokens using the [Decisions API](/docs/decisions-api).
+  * `gemini-decision-1`
+
+  ---
+
   * [Gemini Embedding 2](/docs/models/gemini-embedding-2)
   * Our first multimodal embedding model, mapping text, images, video, audio,
     and PDFs into a unified embedding space for advanced semantic search and RAG
@@ -524,8 +704,9 @@ already be listed in other sections*
 ## Previous models  {% id="previous-models" %}
 
 {% callout type="warning" %}
-  These models are [deprecated](/docs/deprecations) and will be shut down soon;
-  migrate to newer models to prevent service interruptions.
+   These models are [deprecated](/docs/deprecations)
+  and will be shut down soon; migrate to newer models to prevent service
+  interruptions. 
 
 {% /callout %}
 
@@ -586,9 +767,10 @@ Gemini models are available in either *stable*, *preview*, *latest*, or
 *experimental* versions.
 
 {% callout type="note" %}
-  Note: The following list refers to the model string naming convention as of
-  September, 2025. Models released prior to that may have different naming
-  conventions. Refer to the exact model string if you are using an older model.
+   Note: The following list refers to the model string
+  naming convention as of September, 2025. Models released prior to that may have
+  different naming conventions. Refer to the exact model string if you are using
+  an older model. 
 
 {% /callout %}
 
@@ -628,6 +810,6 @@ subject to change.
 
 ## Model deprecations  {% id="model-deprecations" %}
 
-For information about model deprecations, visit the [Gemini
-deprecations](/docs/deprecations) page.
+For information about model deprecations, visit the
+[Gemini deprecations](/docs/deprecations) page.
 

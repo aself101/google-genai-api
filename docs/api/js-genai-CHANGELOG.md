@@ -2,6 +2,120 @@
 
 
 
+## [3.9.0](https://github.com/googleapis/js-genai/compare/v3.8.0...v3.9.0) (2026-12-09)
+
+
+### Features
+
+* Add language_code to AudioTranscription and WordInfo ([ac0446e](https://github.com/googleapis/js-genai/commit/ac0446e7fea9f10c0a596212bae161310c17a0fc))
+* expose `Agent.environment`, `Agent.environment_id`, and `AgentEnvironment` in the GenAI SDKs ([89e9b52](https://github.com/googleapis/js-genai/commit/89e9b52e90e14859ce8a14f7add5cc6f25c5bd82))
+* expose cache_control on GenerateContentConfig ([73028c0](https://github.com/googleapis/js-genai/commit/73028c0c541a7b13ab106e1f4dce1bb94520262d))
+* **interactions:** add request-level cache_control (mode = off) support ([e5cadd6](https://github.com/googleapis/js-genai/commit/e5cadd6bde8735e466c4be8ad2cd723f58a61793))
+* **live:** expose historyConfig on LiveConnectConfig ([18f80c3](https://github.com/googleapis/js-genai/commit/18f80c32605c118e30afb6e77e80a221f828b430))
+* update discovery doc ([3947e11](https://github.com/googleapis/js-genai/commit/3947e1154537ea4a5d6c3af4c8ba053230aa0832))
+
+## [3.8.0](https://github.com/googleapis/js-genai/compare/v3.7.0...v3.8.0) (2026-12-08)
+
+
+### Features
+
+* Add `ImageConfig.background`, `ImageConfig.task` and `Part.image_metadata` ([6637766](https://github.com/googleapis/js-genai/commit/6637766b46492c185db94cbf760124cd921a780c))
+* Add image config, metadata, and citation fields to Interactions API ([651b3f7](https://github.com/googleapis/js-genai/commit/651b3f76c52e9772318799a8eeda8f5ff3b6e3e4))
+* retry HTTP 529 by default; 529 is raised as a server error, and 429 is still retried (this feature will be ready after Jan 15 2027) ([e736610](https://github.com/googleapis/js-genai/commit/e7366108091d50c6db5880b0b1c7bf888772c989))
+
+
+### Bug Fixes
+
+* expose service_tier on GenerateContentResponseUsageMetadata ([4bfaaac](https://github.com/googleapis/js-genai/commit/4bfaaacefc552d7f02a6c46df597d2ca03a58e61))
+
+## [3.7.0](https://github.com/googleapis/js-genai/compare/v3.6.1...v3.7.0) (2026-12-02)
+
+
+### Features
+
+* Add `stream_function_call_arguments` to `GenerationConfig` ([97f0e98](https://github.com/googleapis/js-genai/commit/97f0e98a6de4118f4f82e1cb6292320c99b30655))
+* Add `SystemInputStep` to the Interactions API ([1a4805f](https://github.com/googleapis/js-genai/commit/1a4805f4c1adc265fc5cf4a41418400d97364771))
+* Add `text_normalization` to `SpeechConfig` (Gemini API). ([f5834e0](https://github.com/googleapis/js-genai/commit/f5834e097ec19dfa49501b6be91e3af6dd2532c5))
+* add Agent Templates (`client.agents.templates`) and `agents.update` to the GenAI SDKs ([1246c02](https://github.com/googleapis/js-genai/commit/1246c0211c98436efd3103d7c6fbdb55c2410346))
+* **environments:** expose CreateEnvironmentRequest.env on the gemini platform ([6fe408e](https://github.com/googleapis/js-genai/commit/6fe408efcdf6763986b5d03c16ec157779fc20a7))
+* **interactions:** handle interaction.requires_reconnection on clean close ([d433052](https://github.com/googleapis/js-genai/commit/d43305283ca60e7ea7ed74b00bfc342cdb5411d7))
+* support server-side tool invocations on Gemini Enterprise API ([b2bfbe5](https://github.com/googleapis/js-genai/commit/b2bfbe500524ad3819381140ca7985a2040ab058))
+
+
+### Bug Fixes
+
+* preserve Candidate.finishMessage in Gemini Developer API responses ([16d74ab](https://github.com/googleapis/js-genai/commit/16d74ab2b713d28820c91eff03c0137bb4653ebe))
+
+## [3.6.1](https://github.com/googleapis/js-genai/compare/v3.6.0...v3.6.1) (2026-11-18)
+
+
+### Bug Fixes
+
+* update sdk enum ([634630d](https://github.com/googleapis/js-genai/commit/634630d93422c531d7cccc737cd233598effbb75))
+
+## [3.6.0](https://github.com/googleapis/js-genai/compare/v3.5.0...v3.6.0) (2026-11-18)
+
+
+### Features
+
+* **sdk:** Add tool retrieval and function result schemas in public SDK ([3fb59de](https://github.com/googleapis/js-genai/commit/3fb59de0536ec9db9e17442f85e331eaba7f9bf0))
+
+## [3.5.0](https://github.com/googleapis/js-genai/compare/v3.4.0...v3.5.0) (2026-11-18)
+
+
+### Features
+
+* **environments:** introduce self-hosted BYOS mode, system_instruction, custom_config, and environment_key in SDKs and CLI ([814b960](https://github.com/googleapis/js-genai/commit/814b960f5700dda333a35fcad94cfa29314bb936))
+* Generate Live Interactions types and auth-token client in the public SDKs. ([5698aa9](https://github.com/googleapis/js-genai/commit/5698aa95be55d73c3a4677073f7efd4c9ee37e4d))
+* **interactions:** add experimental Live Interactions (WebSocket and WebRTC) SDK support ([5e86b32](https://github.com/googleapis/js-genai/commit/5e86b32a45ae20ee5a067ad4bce62a735c63e07a))
+
+
+### Bug Fixes
+
+* return GenerateContentResponse instances for batch inlined responses ([3ee5c10](https://github.com/googleapis/js-genai/commit/3ee5c10ebb002f84ac4743178a76a3cdc8afad5c)), refs [#1433](https://github.com/googleapis/js-genai/issues/1433)
+
+## [3.4.0](https://github.com/googleapis/js-genai/compare/v3.3.0...v3.4.0) (2026-11-16)
+
+
+### Features
+
+* Add tool search types to the Interactions SDKs ([dd109f4](https://github.com/googleapis/js-genai/commit/dd109f4ff4d1fef66c886a69164def4605491a97))
+* **interactions:** expose static file processing options ([9f081ac](https://github.com/googleapis/js-genai/commit/9f081acbfc8dba9ff6edf826cd09f4b2659713db))
+* support batch inputs and usage metadata for Gemini embedding models on Gemini Enterprise API ([2efab95](https://github.com/googleapis/js-genai/commit/2efab9574d810b2b6cbb5eab9abd7f07c08a4e35))
+
+
+### Bug Fixes
+
+* keep the SDK version bump in release imports ([97e941f](https://github.com/googleapis/js-genai/commit/97e941f2d039e9200c1906930fa4a64ab5e470a5))
+
+## [3.3.0](https://github.com/googleapis/js-genai/compare/v3.2.0...v3.3.0) (2026-11-12)
+
+
+### Features
+
+* Add `XHIGH` and `xhigh` to `ThinkingLevel` across GenAI SDKs and CLI. ([9f4d0ed](https://github.com/googleapis/js-genai/commit/9f4d0eda4072f8380bc4912aa6db0b91d2c87850))
+* Add missing enum values to FinishReason and ReinforcementTuningThinkingLevel ([3a4907d](https://github.com/googleapis/js-genai/commit/3a4907ddbdde4549d0d7306693ba79c34c6356c4))
+* **interactions:** add gemini-4-hydrogen to Model enum ([a606282](https://github.com/googleapis/js-genai/commit/a6062824e72ad61d08cff66b0b00596b906add19))
+
+## [3.2.0](https://github.com/googleapis/js-genai/compare/v3.1.0...v3.2.0) (2026-11-11)
+
+
+### Features
+
+* add the Decisions API (`client.decisions.create`) to the GenAI SDKs ([3712be2](https://github.com/googleapis/js-genai/commit/3712be237dc9ba6d4d5e3fab9306cf1d74216490))
+* **environments:** introduce self-hosted BYOS mode, system_instruction, custom_config, and environment_key in SDKs and CLI ([ac855bd](https://github.com/googleapis/js-genai/commit/ac855bd788e25a4b14aeacfe49ffa1c0e9d03040))
+
+## [3.1.0](https://github.com/googleapis/js-genai/compare/v3.0.0...v3.1.0) (2026-11-10)
+
+
+### Features
+
+* add `gemini-omni-1.2-flash` and make it the `gemini-api video` default ([cd31e9f](https://github.com/googleapis/js-genai/commit/cd31e9f9ea3aac359be9666a37180b5a908b8293))
+* Add `proactive_video` to `ProactivityConfig` for the Live API. ([2164fe7](https://github.com/googleapis/js-genai/commit/2164fe72de77aea191c1e43e7d8f346426752c0d))
+* add `xhigh` thinking level to Interactions ThinkingLevel ([eff6729](https://github.com/googleapis/js-genai/commit/eff6729f1cedc97167b670625ce6385c294c8208))
+* add usage_metadata (including traffic_type) and truncated to EmbedContentResponse for Gemini Enterprise API ([81d42ca](https://github.com/googleapis/js-genai/commit/81d42caa5c24bbb7823538762ba2ef707ba7dad4))
+* **interactions:** add gemini-4-carbon and gemini-omni-1.2-flash to Model enum ([d406013](https://github.com/googleapis/js-genai/commit/d406013f9f46384dc53e4729be48923fb9fb3942))
+
 ## [3.0.0](https://github.com/googleapis/js-genai/compare/v2.32.0...v3.0.0) (2026-11-06)
 
 
@@ -10,6 +124,8 @@
 * **Default Gemini Developer API version is now `v1` (was `v1beta`)** ([3f477bf](https://github.com/googleapis/js-genai/commit/3f477bfbbf26ba596e4ad0469f8c9663b340c872))
   * Clients targeting the **Gemini Developer API** now default to API version `v1` instead of `v1beta`.
   * **No effect on Gemini Enterprise (Vertex AI) defaults:** Clients with `vertexai: true` are **unaffected** by this default change and continue to default to `v1beta1`.
+  * **Some models are not available on `v1`, notably:** the `gemini-flash-latest`, `gemini-flash-lite-latest` and `gemini-pro-latest` aliases, and some `-preview` models. They exist only on `v1beta`. To keep using them, use a specific stable model version, or switch back to `v1beta` as shown below.
+  * **The Live API and context caching (`caches`) are not available on `v1`.** The Gemini Developer API serves them only on `v1beta`. To keep using them, switch back to `v1beta` as shown below.
   * **How to configure or restore the previous default via environment variable (Node.js):** Set `GOOGLE_GENAI_API_VERSION` (works for both Gemini Developer API and Enterprise / Vertex AI clients when no version is set in code):
     ```bash
     # Restores the beta default ('v1beta' on Gemini Developer API, 'v1beta1' on Enterprise / Vertex AI)

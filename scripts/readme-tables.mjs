@@ -46,13 +46,13 @@ export function renderTables(config) {
   ].join('\n');
 
   const omni = [
-    '| Model | Aspect ratios | Resolutions | Duration (s) | First+last frame / extension (s) | Images | Edit | Extend | Audio |',
-    '|---|---|---|---|---|---|---|---|---|',
+    '| Model | Aspect ratios | Resolutions | Duration (s) | First+last frame / extension (s) | Images | Reference videos | Edit | Extend | Audio |',
+    '|---|---|---|---|---|---|---|---|---|---|',
     ...Object.values(OMNI_MODELS).map((id) => {
       const c = OMNI_MODEL_CONSTRAINTS[id];
       const d = c.durationSeconds;
       const name = id === OMNI_MODELS.OMNI_1_2_FLASH ? `${code(id)} (default)` : code(id);
-      return `| ${name} | ${list(c.aspectRatios)} | ${list(c.resolutions)} | ${d.min}-${d.max} (default ${d.default}) | ${d.min}-${c.interpolationAndExtensionMaxSeconds}; extended up to ${c.extendedTotalMaxSeconds} total | up to ${c.maxImages} | ${yesNo(c.features.editing)} | ${yesNo(c.features.extension)} | ${yesNo(c.features.nativeAudio)} |`;
+      return `| ${name} | ${list(c.aspectRatios)} | ${list(c.resolutions)} | ${d.min}-${d.max} (default ${d.default}) | ${d.min}-${c.interpolationAndExtensionMaxSeconds}; extended up to ${c.extendedTotalMaxSeconds} total | up to ${c.maxImages} | up to ${c.maxReferenceVideos} (${c.maxReferenceVideosLong} over ${c.interpolationAndExtensionMaxSeconds} s) | ${yesNo(c.features.editing)} | ${yesNo(c.features.extension)} | ${yesNo(c.features.nativeAudio)} |`;
     }),
   ].join('\n');
 

@@ -1,7 +1,8 @@
 > ## AI Agent Context
-> Get the complete documentation index at: https://aistudio.google.com/llms.txt
-> Use this file to discover all available pages.
-> For the full documentation in a single file, fetch: https://aistudio.google.com/llms-full.txt
+> - Full documentation index: https://aistudio.google.com/llms.txt
+> - Gemini Docs MCP server (consistent live info): https://gemini-api-docs-mcp.dev
+> - Coding agent skills & setup guide: https://aistudio.google.com/docs/coding-agents.md
+> - Step-by-step agent setup instructions: https://aistudio.google.com/docs/agent-setup-prompt.md
 
 # Gemini 3 Pro image
 
@@ -73,20 +74,6 @@ coverage of features and capabilities.
   {% /section %}
 
   {% section %}
-  [**Batch API**](/docs/batch-api)
-
-  {% badge type="supported" /%}
-
-  {% /section %}
-
-  {% section %}
-  [**Caching**](/docs/caching)
-
-  {% badge type="not-supported" /%}
-
-  {% /section %}
-
-  {% section %}
   [**Code execution**](/docs/code-execution)
 
   {% badge type="not-supported" /%}
@@ -94,14 +81,14 @@ coverage of features and capabilities.
   {% /section %}
 
   {% section %}
-  [**File search**](/docs/file-search)
+  [**Context caching**](/docs/caching)
 
   {% badge type="not-supported" /%}
 
   {% /section %}
 
   {% section %}
-  [**Flex inference**](/docs/flex-inference)
+  [**File search**](/docs/file-search)
 
   {% badge type="not-supported" /%}
 
@@ -122,6 +109,13 @@ coverage of features and capabilities.
   {% /section %}
 
   {% section %}
+  [**Grounding with Google Search**](/docs/google-search)
+
+  {% badge type="supported" /%}
+
+  {% /section %}
+
+  {% section %}
   [**Image generation**](/docs/image-generation)
 
   {% badge type="supported" /%}
@@ -132,20 +126,6 @@ coverage of features and capabilities.
   [**Live API**](/docs/live-api)
 
   {% badge type="not-supported" /%}
-
-  {% /section %}
-
-  {% section %}
-  [**Priority inference**](/docs/priority-inference)
-
-  {% badge type="not-supported" /%}
-
-  {% /section %}
-
-  {% section %}
-  [**Search grounding**](/docs/google-search)
-
-  {% badge type="supported" /%}
 
   {% /section %}
 
@@ -165,6 +145,38 @@ coverage of features and capabilities.
 
   {% section %}
   [**URL context**](/docs/url-context)
+
+  {% badge type="not-supported" /%}
+
+  {% /section %}
+
+    {% /section %}
+
+
+  ---
+
+  *     {% section class="model-property" %}
+  {% icon name="speed" /%}Consumption options
+
+    {% /section %}
+
+  *     {% section class="three-column-grid" %}
+  {% section %}
+  [**Batch API**](/docs/batch-api)
+
+  {% badge type="supported" /%}
+
+  {% /section %}
+
+  {% section %}
+  [**Flex inference**](/docs/flex-inference)
+
+  {% badge type="not-supported" /%}
+
+  {% /section %}
+
+  {% section %}
+  [**Priority inference**](/docs/priority-inference)
 
   {% badge type="not-supported" /%}
 
@@ -210,6 +222,62 @@ coverage of features and capabilities.
 
     {% /section %}
 
-  * [Pricing](/docs/pricing#gemini-3-pro-image)
+  * See [Pricing](/docs/models/gemini-3-pro-image#pricing) below.
 {% /table %}
+
+## Pricing  {% id="pricing" %}
+
+{% tabs %}
+  {% tab title="Standard" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+
+  ---
+
+  * Input price
+  * Not available
+  * $2.00 (text/image),    
+  equivalent to $0.0011 per image{% sup %}*{% /sup %}
+
+  ---
+
+  * Output price
+  * Not available
+  * $12.00 (text and thinking)    
+  $120.00 (images)    
+  Equivalent to $0.134 per 1K/2K image{% sup /%}    
+  and $0.24 per 4K image{% sup /%}
+
+  ---
+
+  * Grounding with Google Search{% sup %}***{% /sup %}
+  * Not available{% sup %}****{% /sup %}
+  * 5,000 free search requests per month (shared across all Gemini 3 and newer models),
+  then $14 per 1,000 requests (subject to a [daily cap](/docs/pricing#pricing-for-tools) of 1,500 requests per day).
+
+  ---
+
+  * Used to improve our products
+  * N/A
+  * [No](/docs/terms)
+  {% /table %}
+
+  {% /tab %}
+
+{% /tabs %}
+
+{% sup %}*{% /sup %} Image input is set at 560 tokens or $0.0011 per image.
+
+{% sup %}**{% /sup %} Image output is priced at $120 per 1,000,000 tokens.
+Output images from 1024x1024px (1K) and up to 2048x2048px (2K) consume 1120
+tokens and are equivalent to $0.134 per image. Output images up to 4096x4096px
+(4K) consume 2000 tokens and are equivalent to $0.24 per image.
+
+{% sup %}***{% /sup %} A customer-submitted request to Gemini may result in one
+or more queries to Google Search. You will be charged for each individual search
+query performed.
+
+{% sup %}****{% /sup %} Can be tested in Google AI Studio.
 

@@ -1,7 +1,8 @@
 > ## AI Agent Context
-> Get the complete documentation index at: https://aistudio.google.com/llms.txt
-> Use this file to discover all available pages.
-> For the full documentation in a single file, fetch: https://aistudio.google.com/llms-full.txt
+> - Full documentation index: https://aistudio.google.com/llms.txt
+> - Gemini Docs MCP server (consistent live info): https://gemini-api-docs-mcp.dev
+> - Coding agent skills & setup guide: https://aistudio.google.com/docs/coding-agents.md
+> - Step-by-step agent setup instructions: https://aistudio.google.com/docs/agent-setup-prompt.md
 
 # Gemini Omni Flash
 
@@ -12,6 +13,15 @@ conversations using the Interactions API, and supports video extension,
 up to 4K output resolution, and advanced interpolation.
 
 {% button href="https://aistudio.google.com?model=gemini-omni-1.2-flash" variant="ais" %}Try in Google AI Studio{% /button %}
+
+{% callout type="info" %}
+  Use your coding agent to migrate to Gemini Omni 1.2 Flash:
+
+  ```prompt
+  Migrate this project's video generation code to gemini-omni-1.2-flash using https://aistudio.google.com/docs/models/gemini-omni-flash.md and https://raw.githubusercontent.com/google-gemini/gemini-skills/main/skills/gemini-omni-flash-api/SKILL.md. Ask me to confirm which files or directories to edit first.
+  ```
+
+{% /callout %}
 
 ## Documentation  {% id="documentation" %}
 
@@ -70,7 +80,7 @@ page for full coverage of features and capabilities.
   *     Read the [model version patterns](/docs/models#model-versions) for more details.
 
     *   Stable: `gemini-omni-1.2-flash`
-    *   Stable: `gemini-omni-1.1-flash` (routes to `gemini-omni-1.2-flash` on December 3, 2026)
+    *   Deprecated: `gemini-omni-1.1-flash` (routes to `gemini-omni-1.2-flash`)
     *   Shut down: `gemini-omni-flash-preview`
 
 
@@ -90,81 +100,46 @@ page for full coverage of features and capabilities.
 
     {% /section %}
 
-  * [Pricing](/docs/pricing#gemini-omni-1.2-flash)
+  * See [Pricing](/docs/models/gemini-omni-flash#pricing-gemini-omni-1.2-flash) below.
 {% /table %}
 
-## gemini-omni-1.1-flash  {% id="gemini-omni-1.1-flash" %}
+### Pricing  {% id="pricing-gemini-omni-1.2-flash" %}
 
-{% table variant="model" %}
-  * Property
-  * Description
-
-  ---
-
-  *     {% section class="model-property" %}
-  {% icon name="id_card" /%}Model code
-
-    {% /section %}
-
-  * **Gemini API**
-    `gemini-omni-1.1-flash`
+{% tabs %}
+  {% tab title="Standard" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
 
   ---
 
-  *     {% section class="model-property" %}
-  {% icon name="save" /%}Supported data types
-
-    {% /section %}
-
-  *     **Input** Text, Image, Video (up to 10s for editing and extension)
-
-    **Output** Video
-
+  * Input price
+  * Not available
+  * $1.50 (text / image / video)
 
   ---
 
-  *     {% section class="model-property" %}
-  {% icon name="token_auto" /%}Limits
-
-    {% /section %}
-
-  *     **Input token limit** 131,072 tokens
-
-    **Output token limit** 65,536 tokens
-
-    **Output video** 3s-10s (360p/720p/1080p/4K, 24 FPS)
-
+  * Output price (including thinking tokens)
+  * Not available
+  * $9.00 (text)    
+  $12.00 (video){% sup %}*{% /sup %}
 
   ---
 
-  *     {% section class="model-property" %}
-  {% icon name="123" /%}Versions
+  * Used to improve our products
+  * [Yes](/docs/terms)
+  * [No](/docs/terms)
+  {% /table %}
 
-    {% /section %}
+  {% /tab %}
 
-  *     Read the [model version patterns](/docs/models#model-versions) for more details.
+{% /tabs %}
 
-    *   Stable: `gemini-omni-1.2-flash`
-    *   Stable: `gemini-omni-1.1-flash` (routes to `gemini-omni-1.2-flash` on December 3, 2026)
-    *   Shut down: `gemini-omni-flash-preview`
-
-
-  ---
-
-  *     {% section class="model-property" %}
-  {% icon name="calendar_month" /%}Latest update
-
-    {% /section %}
-
-  * August 2026
-
-  ---
-
-  *     {% section class="model-property" %}
-  {% icon name="paid" /%}Pricing
-
-    {% /section %}
-
-  * [Pricing](/docs/pricing#gemini-omni-1.1-flash)
-{% /table %}
+{% sup %}*{% /sup %} Billing is based on total output token consumption,
+calculated at a rate of 5,792 tokens per second of 720p video. Under Standard
+pricing ($12.00 per 1M tokens), this equates to an effective price of
+approximately $0.07 per second (~$0.70 for a 10s clip, ~$1.04 for a 15s clip;
+$0.023/s for 360p at 1,931 tokens/s; $0.104/s for 1080p with upsampling at 8,688
+tokens/s; and $0.209/s for 4K with upsampling at 17,376 tokens/s).
 

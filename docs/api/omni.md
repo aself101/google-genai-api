@@ -1,7 +1,8 @@
 > ## AI Agent Context
-> Get the complete documentation index at: https://aistudio.google.com/llms.txt
-> Use this file to discover all available pages.
-> For the full documentation in a single file, fetch: https://aistudio.google.com/llms-full.txt
+> - Full documentation index: https://aistudio.google.com/llms.txt
+> - Gemini Docs MCP server (consistent live info): https://gemini-api-docs-mcp.dev
+> - Coding agent skills & setup guide: https://aistudio.google.com/docs/coding-agents.md
+> - Step-by-step agent setup instructions: https://aistudio.google.com/docs/agent-setup-prompt.md
 
 # Generate and edit videos with Gemini Omni Flash
 
@@ -10,23 +11,24 @@ fast video generation, conversational editing, and cinematic control. Key
 capabilities include:
 
 *   **Native multimodality:** Omni processes text, image, and video inputs to
-  generate synchronized video and native audio up to 15 seconds long.
+    generate synchronized video and native audio up to 15 seconds long.
 *   **Conversational editing and extension:** Through the [Interactions
-  API](/docs/interactions-overview), you can refine, edit, and extend videos
-  across multiple turns using natural language. Describe what you want to
-  change or how the scene should continue, and Omni updates the video while
-  preserving the rest of the scene.
+    API](/docs/interactions-overview), you can refine, edit, and extend videos
+    across multiple turns using natural language. Describe what you want to
+    change or how the scene should continue, and Omni updates the video while
+    preserving the rest of the scene.
 *   **Character consistency and world knowledge:** Omni combines an
-  understanding of physics and world knowledge with reference-to-video
-  consistency, using up to 6 reference images to keep characters and objects
-  consistent across shots.
+    understanding of physics and world knowledge with reference-to-video
+    consistency, using up to 6 reference images to keep characters and objects
+    consistent across shots.
 
 {% callout type="note" %}
-  `gemini-omni-1.1-flash` remains available during a 4-week transition window.
-  Effective **December 3, 2026**, all API requests to `gemini-omni-1.1-flash`
-  automatically route to `gemini-omni-1.2-flash` with no code changes required
-  and are billed at the lower [Gemini Omni 1.2 Flash
-  rates](/docs/pricing#gemini-omni-1.2-flash).
+  The `gemini-omni-1.1-flash` model is
+  [deprecated](/docs/deprecations#gemini-omni-flash-deprecated-models) and is no
+  longer available to select in Google AI Studio. API requests to
+  `gemini-omni-1.1-flash` route to `gemini-omni-1.2-flash` at
+  [Gemini Omni 1.2 Flash rates](/docs/pricing#gemini-omni-1.2-flash). Update your
+  model string to `gemini-omni-1.2-flash`.
 
 {% /callout %}
 
@@ -161,6 +163,15 @@ camera movement, lighting and mood for best results.
    "model": "gemini-omni-1.2-flash",
    "input": "A marble rolling fast on a chain reaction style track, continuous smooth shot."
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A marble rolling fast on a chain reaction style track, continuous smooth shot." \
+    -m gemini-omni-1.2-flash \
+    --out marble.mp4
   ```
 
   {% /tab %}
@@ -362,6 +373,16 @@ is the default.
 
   {% /tab %}
 
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A futuristic city with neon lights and flying cars, cyberpunk style" \
+    -m gemini-omni-1.2-flash \
+    --aspect-ratio 9:16 \
+    --out example.mp4
+  ```
+
+  {% /tab %}
+
 {% /tabs %}
 
 ### Output resolution  {% id="output-resolution" %}
@@ -530,6 +551,16 @@ parameter in `response_format`. The default resolution is 720p.
 
   {% /tab %}
 
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A drone shot of a mountain landscape at sunrise." \
+    -m gemini-omni-1.2-flash \
+    --resolution 1080p \
+    --out hires.mp4
+  ```
+
+  {% /tab %}
+
 {% /tabs %}
 
 {% video src="https://storage.googleapis.com/generativeai-downloads/videos/omni_misty_mountains_1080p.mp4" type="video/mp4" /%}
@@ -544,12 +575,12 @@ duration over 15 seconds returns an invalid argument error.
 
 {% callout type="note" %}
   *   [First and last frame interpolation](/docs/omni#first-and-last-frame-interpolation)
-    and per-turn [video extension](/docs/omni#video-extension) support durations
-    from 3 to 10 seconds (up to 30 seconds total for extended videos).
+      and per-turn [video extension](/docs/omni#video-extension) support durations
+      from 3 to 10 seconds (up to 30 seconds total for extended videos).
   *   Videos from 11 to 15 seconds support 1 reference video (up to 3 seconds
-    long), while videos from 3 to 10 seconds support up to 3 reference videos.
-    You can use up to 6 reference images across all durations. See
-    [Limitations](/docs/omni#limitations) for details.
+      long), while videos from 3 to 10 seconds support up to 3 reference videos.
+      You can use up to 6 reference images across all durations. See
+      [Limitations](/docs/omni#limitations) for details.
 
 {% /callout %}
 
@@ -706,6 +737,16 @@ duration over 15 seconds returns an invalid argument error.
      "duration": "15s"
    }
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A single unbroken tracking shot following a paper airplane gliding through a bustling library." \
+    -m gemini-omni-1.2-flash \
+    --body '{"response_format":{"duration":"15s"}}' \
+    --out library_flight.mp4
   ```
 
   {% /tab %}
@@ -901,6 +942,16 @@ To generate a realistic video of the drawing.
      {"type": "text", "text": "turn this into realistic footage, using the drawing only as a guide for movement, do not show the drawing in the final video"}
    ]
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "turn this into realistic footage, using the drawing only as a guide for movement, do not show the drawing in the final video" \
+    -m gemini-omni-1.2-flash \
+    -i drawing.jpg \
+    --out clownfish.mp4
   ```
 
   {% /tab %}
@@ -1132,6 +1183,17 @@ ending frame.
 
   {% /tab %}
 
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A smooth cinematic transition from a lush green forest at sunrise to a snowy forest under a starry night sky." \
+    -m gemini-omni-1.2-flash \
+    -i first_frame.jpg \
+    -i last_frame.jpg \
+    --out interpolation.mp4
+  ```
+
+  {% /tab %}
+
 {% /tabs %}
 
 {% video src="https://storage.googleapis.com/generativeai-downloads/videos/omni_keyframe_interpolation.mp4" type="video/mp4" /%}
@@ -1332,6 +1394,17 @@ the yarn.
      {"type": "text", "text": "A cat playfully batting at a ball of yarn."}
    ]
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "A cat playfully batting at a ball of yarn." \
+    -m gemini-omni-1.2-flash \
+    -i cat.png \
+    -i yarn.png \
+    --out cat.mp4
   ```
 
   {% /tab %}
@@ -1578,6 +1651,17 @@ to video example.
 
   {% /tab %}
 
+  {% tab label="CLI" %}
+  ```bash
+  gemini-api video "turn this into realistic footage, using the drawing only as a guide for movement, do not show the drawing in the final video" \
+    -m gemini-omni-1.2-flash \
+    -i drawing.jpg \
+    --body '{"generation_config":{"video_config":{"task":"image_to_video"}}}' \
+    --out example.mp4
+  ```
+
+  {% /tab %}
+
 {% /tabs %}
 
 ## Stateful video editing  {% id="stateful-video-editing" %}
@@ -1756,6 +1840,14 @@ The following example demonstrates how to generate a first video then edit it:
    "previous_interaction_id": "'"$PREVIOUS_ID"'",
    "input": "Make the violin invisible."
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  ID=$(gemini-api video "A woman playing violin outdoors." -m gemini-omni-1.2-flash --out violin.mp4 --jq '.response_id')
+  gemini-api video "Make the violin invisible." -m gemini-omni-1.2-flash --previous-interaction-id "$ID" --out example.mp4
   ```
 
   {% /tab %}
@@ -2038,6 +2130,17 @@ The following example shows how to edit the following original video:
     "response_format": { "type": "video" }
   }
   EOF
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  VIDEO=$(gemini-api files upload Video.mp4 --wait)
+  gemini-api video "When the person touches the mirror, make the mirror ripple beautifully like liquid, and the person's arm turns into reflective mirror material" \
+    -m gemini-omni-1.2-flash \
+    -i "$VIDEO" \
+    --out example.mp4
   ```
 
   {% /tab %}
@@ -2357,9 +2460,9 @@ second continuation (10 seconds by default, or set using `duration` in
 You can extend:
 
 *   **Videos generated by the model (multi-turn)**: Extend a previously generated
-  video by referencing its `previous_interaction_id`.
+    video by referencing its `previous_interaction_id`.
 *   **Uploaded videos**: Provide an uploaded video file (via the Files API) along
-  with your extension prompt.
+    with your extension prompt.
 
 {% tabs %}
   {% tab label="Python" %}
@@ -2540,6 +2643,14 @@ You can extend:
      {"type": "text", "text": "Continue the scene."}
    ]
   }'
+  ```
+
+  {% /tab %}
+
+  {% tab label="CLI" %}
+  ```bash
+  VIDEO=$(gemini-api files upload my_video.mp4 --wait)
+  gemini-api video "Continue the scene." -m gemini-omni-1.2-flash -i "$VIDEO" --out extended.mp4
   ```
 
   {% /tab %}
@@ -2760,6 +2871,19 @@ introduce new characters or elements into the extended video:
 
   {% /tab %}
 
+  {% tab label="CLI" %}
+  ```bash
+  VIDEO=$(gemini-api files upload my_video.mp4 --wait)
+  IMAGE=$(gemini-api files upload character.png --wait)
+  gemini-api video "Extend this video: have the character shown in the reference image enter the scene and wave." \
+    -m gemini-omni-1.2-flash \
+    -i "$VIDEO" \
+    -i "$IMAGE" \
+    --out extended_with_character.mp4
+  ```
+
+  {% /tab %}
+
 {% /tabs %}
 
 {% video src="https://storage.googleapis.com/generativeai-downloads/videos/omni_traveler_extension.mp4" type="video/mp4" /%}
@@ -2774,59 +2898,61 @@ introduce new characters or elements into the extended video:
 Keep the following rules and constraints in mind when extending videos:
 
 *   **Extension and total duration limits**: You can extend uploaded or
-  model-generated videos (including 15-second clips) by 3 to 10 seconds per
-  turn (10 seconds by default), up to a total video length of 30 seconds.
+    model-generated videos (including 15-second clips) by 3 to 10 seconds per
+    turn (10 seconds by default), up to a total video length of 30 seconds.
 *   **10-second lookback window**: When extending a video, the model uses the
-  last 10 seconds of the input video as context while preserving earlier
-  frames. If a character or visual element only appeared before the final 10
-  seconds, mention it again in your prompt or pass it as a reference image.
+    last 10 seconds of the input video as context while preserving earlier
+    frames. If a character or visual element only appeared before the final 10
+    seconds, mention it again in your prompt or pass it as a reference image.
 *   **Spoken dialogue on uploaded videos**: Currently, you cannot extend an
-  uploaded video where someone is talking to add additional dialogue (it is
-  supported if the character remains silent or if the prompt does not add dialogue).
+    uploaded video where someone is talking to add additional dialogue (it is
+    supported if the character remains silent or if the prompt does not add dialogue).
 *   **Multi-turn voice extension**: Generating spoken dialogue or speech is supported
-  when extending previously generated videos via multi-turn (`previous_interaction_id`).
+    when extending previously generated videos via multi-turn (`previous_interaction_id`).
 *   **End-of-clip only**: Extension is limited to appending to the end of the video.
-  You cannot prepend content or extend the middle of a clip.
+    You cannot prepend content or extend the middle of a clip.
 *   **Regional availability**: Extending uploaded videos is not currently available
-  for users in the European Economic Area (EEA), Switzerland, and the United
-  Kingdom (extending videos generated by the model is supported in all available regions).
+    for users in the European Economic Area (EEA), Switzerland, and the United
+    Kingdom (extending videos generated by the model is supported in all available regions).
 
 ## Best practices  {% id="best-practices" %}
 
 *   **Use URI delivery for large videos:** For videos larger than 4MB (>720p
-  when available), use `delivery="uri"` in `response_format` to avoid payload
-  size limits.
-*   **Optimized performance:** Set `background=false`, `store=false`, and
-  `stream=false` for faster, synchronous unary generation. Note that setting
-  `store=false` means the generated video won't be editable in subsequent
-  turns using the `previous_interaction_id`.
+    when available), use `delivery="uri"` in `response_format` to avoid payload
+    size limits. Service-hosted URI delivery requires `store=true` (unless
+    writing to a user-owned `gcs_uri`).
+*   **Optimized performance:** Set `background=false`, `store=false` (when not
+    using service-hosted `delivery="uri"`), and `stream=false` for faster,
+    synchronous unary generation. Note that setting `store=false` means the
+    generated video won't be editable in subsequent turns using the
+    `previous_interaction_id`.
 *   **Prompt precision:** See [prompt guidance](/docs/omni#prompt-guide) section for
-  details.
+    details.
 
 ## Limitations  {% id="limitations" %}
 
 *   First and last frame interpolation (providing two images for the starting
-  and ending frames) supports videos from 3 to 10 seconds. Setting a duration
-  over 10 seconds with two frames returns an invalid argument error.
+    and ending frames) supports videos from 3 to 10 seconds. Setting a duration
+    over 10 seconds with two frames returns an invalid argument error.
 *   Uploading and editing images containing minors is not supported in European Economic Area, Switzerland, and the United Kingdom.
 *   Uploading and editing images containing certain recognizable people is not supported.
 *   Editing or extending uploaded videos is not currently available for users in the European Economic Area (EEA), Switzerland, and the United Kingdom (editing or extending videos generated by the model is supported).
 *   Uploaded and model-generated input videos for editing must be 15 seconds or
-  less. Video extension uses the final 10 seconds of the input video and can
-  extend uploaded or model-generated videos by 3 to 10 seconds per turn, up to
-  a 30-second total video length.
+    less. Video extension uses the final 10 seconds of the input video and can
+    extend uploaded or model-generated videos by 3 to 10 seconds per turn, up to
+    a 30-second total video length.
 *   Video extension is limited to appending to the end of a video; prepending or extending the middle of a clip is not supported.
 *   You cannot extend an uploaded video where someone is talking to add additional dialogue (characters can remain silent, or multi-turn extension with `previous_interaction_id` can be used).
 *   Voice editing is not supported.
 *   Uploading audio inputs or audio references is unsupported in the current version of the API.
 *   Reference videos work best for visual likenesses (any audio in a reference
-  video is ignored) and are only supported when generating a new video, not
-  when editing or extending an existing video. Reference images are supported
-  for new video generation, video editing, and prompt-based video extension.
+    video is ignored) and are only supported when generating a new video, not
+    when editing or extending an existing video. Reference images are supported
+    for new video generation, video editing, and prompt-based video extension.
 *   Videos from 11 to 15 seconds support 1 reference video (up to 3 seconds
-  long), while videos from 3 to 10 seconds support up to 3 reference videos
-  (up to 3 seconds each). Reference images support up to 6 images across all
-  video durations.
+    long), while videos from 3 to 10 seconds support up to 3 reference videos
+    (up to 3 seconds each). Reference images support up to 6 images across all
+    video durations.
 *   Referencing or reasoning across multiple videos is not supported. Attempting multi-video prompting may result in degraded model performance or unexpected outputs.
 *   Provisioned throughput is not supported.
 *   System instructions, temperature, `top_p`, stop sequences, and negative prompts are not supported (you can put your negatives in the regular prompt: e.g., "Do not do X").
@@ -2884,14 +3010,16 @@ When editing a specific aspect of the video, include `"Keep everything else the 
 The following are some examples to show how to apply this technique:
 
 *   **Avoid:** `In the video of the man sitting on the sofa, please add a small
-black cat that runs from the right side of the screen, jumps onto his lap,
-and then he starts to stroke its head while looking down.`  *   **Simplify:** `Add a cat that jumps onto his lap, he begins to pet it.
-Keep everything else the same.`
+    black cat that runs from the right side of the screen, jumps onto his lap,
+    and then he starts to stroke its head while looking down.`
+    *   **Simplify:** `Add a cat that jumps onto his lap, he begins to pet it.
+        Keep everything else the same.`
 
 *   **Avoid:** `Please remove the cell phone that the person is holding in
-their hand and fill in the background so it looks like they are just holding
-their hand empty.`  *   **Simplify:** `Make the phone invisible. Keep everything else the
-same.`
+    their hand and fill in the background so it looks like they are just holding
+    their hand empty.`
+    *   **Simplify:** `Make the phone invisible. Keep everything else the
+        same.`
 
 
 ### Prompting the audio  {% id="prompting-audio" %}
@@ -2931,14 +3059,14 @@ You can ask Gemini Omni Flash to pay attention to general qualities or
 principles of video generation:
 
 *   Consider micro-detail, expression and timing to create a very rich, detailed
-  but entirely natural scene.
+    but entirely natural scene.
 *   Be extremely detailed in your descriptions of characters and environments.
-  Apply costume design principles to characters. Be very specific about the
-  people, items and objects in the scene.
+    Apply costume design principles to characters. Be very specific about the
+    people, items and objects in the scene.
 *   Include plenty of appropriate detail in the background elements to make the
-  scene feel realistic and natural.
+    scene feel realistic and natural.
 *   Make a rapid fire video that shows a different rare `[thing]` every 1s, upbeat
-  music, include text to label the thing.
+    music, include text to label the thing.
 
 ### Text in videos  {% id="text-in-videos" %}
 
@@ -2948,11 +3076,11 @@ your video, even in background elements, it can help to define what it should
 say.
 
 *   One word on the screen at a time: "did, you, know, that, Omni, can, do,
-  awesome, text?" Each word appears for 1s with a different animated style. No
-  dialogue.
+    awesome, text?" Each word appears for 1s with a different animated style. No
+    dialogue.
 *   There is a street sign that says: "This is an AI generation by Omni", there
-  is a storefront that says: "All you need AI", there's a car with the number
-  plate: "OMNI1.2"
+    is a storefront that says: "All you need AI", there's a car with the number
+    plate: "OMNI1.2"
 
 ### Prompts for extending a video  {% id="prompts-extending-video" %}
 

@@ -1,0 +1,118 @@
+# google-genai-api 4.0 — specification
+
+| | |
+|---|---|
+| Version | v0.1.0 (built on branch `release/4.0`; free probes run 2026-12-13; **paid live battery not run**) |
+| Date | 2026-12-13 |
+| Target repo | `misc/npm-packages/google-genai-api`, branch `release/4.0` |
+| From → To | 3.0.0 (`099dd73`, published 2026-11-08) → 4.0.0 |
+| Decision owner | Alex |
+| Settled decisions | Bump `@google/genai` to `^3.9` and ship as 4.0.0, because SDK 3.x needs Node ≥ 22. Pin `apiVersion: 'v1beta'` in all clients. Keep `gemini-nano-banana-2.1` as the default. (Alex, 2026-12-13.) The 2.0 rule stands: the catalog lists current models only (2.0 spec D2). |
+| Ship gate | §7: every check green, a review run, **and** the paid live battery (§7.2), which waits for Alex's budget call. No publish without Alex's yes. |
+| Predecessor | [`google-genai-api-3.0-spec-v0_1_2.md`](./google-genai-api-3.0-spec-v0_1_2.md). D1–D31 still hold except where a decision below says otherwise. |
+| Vendor source | `docs/api/*.md`, fetched 2026-12-13 from `aistudio.google.com/docs/*.md`; SDK typings of `@google/genai@3.9.0` (`dist/genai.d.ts`) |
+| Tags | **[LIVE]** observed against the real API · **[PROBE]** a request Google refused before generating (unbilled), see `probes-4.0-2026-12-13.jsonl` · **[DOC]** vendor docs snapshot · **[SDK]** SDK typings · **[VERIFY]** unresolved; §7.2 settles it |
+
+## 0. Summary
+
+Alex's gap list of 2026-12-13 named ten things the 3.0 package does not wrap. All ten are in 4.0. Nine of them sit on `generateContent`, the transport the image and video-understanding clients already use; Omni already ran on the Interactions API. The exception is item 5, `previous_interaction_id`, an Interactions-only concept. 4.0 delivers multi-turn editing on `generateContent` instead (D36, builder's call, flagged). SDK 3.x moved the default API version to `v1`. Google's own `v1` refuses `imageConfig.task` and does not list the Omni model, so the `v1beta` pin Alex asked for is required, not cosmetic (D32).
+
+## 1. Evidence
+
+### 1.1 Vendor state [DOC]
+
+- `gemini-nano-banana-3`: released 2026-12-08, no shutdown date (`deprecations.md`). Its model page lists `1K` (default), `2K`, `4K`, `8K`; inputs text, image, video; native alpha via `imageConfig.background`; `imageConfig.task` `UPSCALE` and `SVG_LAYERING`; hard mask editing via `Part.imageMetadata.referenceType` `BASE_IMAGE`/`MASK`; layer decomposition, object segmentation and dense perception; web and image search grounding; thinking `minimal`/`medium` (default)/`high`. Free tier: "Not available".
+- `gemini-3.1-flash-image`: no shutdown date. The deprecations page now names `gemini-nano-banana-3` as its recommended replacement (it named `gemini-nano-banana-2.1` on 2026-11-08). It is in the page's main table, not under "Deprecated models".
+- Image guide (`generate-content_image-generation.md`): every Nano Banana 3 feature has a `generateContent` JavaScript example. Background, task, image metadata and `8K` "require the `v1beta` API version". Layer decomposition, segmentation and dense perception are prompts plus `background`/`thinkingLevel`, returning several image parts. Upscale rules: images only, 1–14, no `aspectRatio`, `2K`/`4K`/`8K` (default `2K`), `8K` needs a `2K`-tier input, no tools. SVG rules: single turn, no tools. Mask rules: PNG, same pixel size as the base, base between 512×512 and the 2K budget. Multi-turn on `generateContent` is `ai.chats.create`, with thought signatures handled by the SDK. Thinking table: NB3 and NB2.1 `minimal`/`medium`/`high`; 3.1 Flash and 3.1 Flash Lite `minimal`/`high`; `gemini-3-pro-image` absent. Image Search: NB3, NB2.1, 3.1 Flash.
+- Omni guide (`omni.md`, model `gemini-omni-1.2-flash`): "Videos from 11 to 15 seconds support 1 reference video (up to 3 seconds long), while videos from 3 to 10 seconds support up to 3 reference videos". Reference videos are "only supported when generating a new video, not when editing or extending". It also says "Referencing or reasoning across multiple videos is not supported. Attempting multi-video prompting may result in degraded model performance". The guide states both and this spec quotes both.
+- Video understanding (`generate-content_video-understanding.md`): `Part.mediaProcessing` `STATIC` (default) or `AGENTIC`; agentic supported on `gemini-3.8-flash` among others; "In static mode, you can clip video intervals, set custom frame sampling rates (`fps` in `(0, 24]`)".
+- Pixel sizes: the guides do not document them. The SDK does [SDK]: `ImageConfig.imageSize` "custom pixel dimensions in `<width>x<height>` format … cannot be combined with `aspect_ratio`".
+
+### 1.2 Probes [PROBE, 2026-12-13, 53 requests, all refused before generation]
+
+Script `scripts/probes-4.0.mjs`; record `probes-4.0-2026-12-13.jsonl`.
+
+| Question | Answer |
+|---|---|
+| Does `v1` know `imageConfig.task`? | No: "Unknown name \"task\" at 'generation_config.image_config'". `models.list` on `v1`: 29 models, no `gemini-omni-1.2-flash`; on `v1beta`: 70, with it. Bogus-key control → 400. |
+| Pixel sizes, per model | NB3 accepts the form ("Supported values are: 1K, 2K, 4K, 8K, or '<width>x<height>'"); with `aspectRatio` → "aspect_ratio cannot be specified when image_size is set to custom pixel dimensions". NB2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro → "Unsupported image_size '1024x1024'". |
+| `background` off NB3 | NB2.1, 3.1 Flash, 3 Pro → "Transparent image generation is not supported by this model". |
+| `task` off NB3 | `UPSCALE` and `SVG_LAYERING` → "… is not supported for model …" on NB2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro. |
+| Upscale rules on NB3 | text → "Upsampling doesn't accept text"; `aspectRatio` → refused; `1K` → "Supported values are: 2K, 4K, 8K"; 15 images → "takes 1 to 14 images, from the request or else the previous model turn". |
+| Thinking | NB3 `LOW` refused; 3.1 Flash `MEDIUM` refused. 3 Pro: inconclusive (the size check fired first). |
+| NB3 `512` | "Image size 512 is not supported for this model". |
+| Video `fps` 30 on `gemini-3.8-flash` | "fps must be less than or equal to 24". |
+| Omni reference-video counts | Inconclusive: file access (403) is checked before the count. [VERIFY] §7.2. |
+
+### 1.3 SDK [SDK, DOC]
+
+`@google/genai` 3.0.0: Node ≥ 22; default Gemini Developer API version `v1`; `GOOGLE_GENAI_API_VERSION` env var, outranked by `apiVersion` in code. 3.8.0: `ImageConfig.background`, `ImageConfig.task`, `Part.imageMetadata`. 3.9.0 is current. `models.generateContent` still does not retry without `retryOptions` (read in `dist/node/index.mjs` `apiCall`), so the image path still bills once per call. `Chat.sendMessage` uses the message's `config` **in place of** the chat's (`params.config ?? this.config`), and refuses an empty message ("PartListUnion is required").
+
+## 4. Decisions
+
+Numbering continues from the 3.0 spec.
+
+**D32 — SDK `^3.9.0`, Node ≥ 22, `v1beta` pinned in code.** `API_VERSION = 'v1beta'` (exported from `./config`) goes into every `new GoogleGenAI(...)`, next to `vertexai: false` (D5). In code it outranks `GOOGLE_GENAI_API_VERSION`, so an environment cannot move the package to `v1`, where `task` is unknown and Omni is unlisted (§1.2). This is the same endpoint 3.x used (SDK 2.x defaulted to `v1beta`), so no request moves. Negative control: the bare SDK bump failed 6 wire/CLI tests (`/v1/` paths). A wire test sends through all three clients with and without `GOOGLE_GENAI_API_VERSION=v1`. CI matrix 22, 24; the drift job tracks 3.x. This answers 3.0 D23's deferred question: `/v1/interactions` is not where Omni lives for this key.
+
+**D33 — Nano Banana 3 cataloged; the default stays Nano Banana 2.1 (Alex).** NB3 is paid tier only, and a default that fails on a free-tier key is worse than one that works everywhere. The row follows §1.1/§1.2. `inputImagesMax: 14` is [DOC], from the guide's "Nano Banana models allow you to mix up to 14 reference images", not from the model page. What a free-tier key gets from NB3 is [VERIFY], and it cannot be settled with the battery's paid key.
+
+**D34 — The Nano Banana 3 features are parameters of `generateWithGemini`, not new methods.** They are fields of the same `generateContent` request, and 2.0 D15/3.0 D19 favour one call that sends what the caller set. `background`, `task` and `thinkingLevel` take Google's enum names in any case and are sent uppercase. Their shape rule is "an enum-like name", open per D3, so a value Google adds later reaches the vendor. `googleSearch` is a list of `'web' | 'image'`, mapped generically to `searchTypes.<type>Search`. `mask` tags the **first** input image `BASE_IMAGE` and sends the mask after the images, tagged `MASK`. The rejected alternative was a `role` field on each input image, which makes every caller of `InlineData` think about roles. The SDK calls BASE_IMAGE optional ("If no image is marked, the model selects"), but sending it removes the guess. Text stays first in the parts, as in every earlier release. Google's examples put text last, so whether order matters is [VERIFY].
+
+Rule classification (D30: scope decides):
+- **Shape**, every id: prompt required unless `task` is `UPSCALE`; pixel `imageSize` form; pixel size + `aspectRatio` (Google states it generally, and the SDK documents it for `ImageConfig`); a `mask` with no input image; `googleSearch` a non-empty list of names; enum-like names.
+- **Capability**, cataloged ids: the values each row lists; and the task rules, which apply only to models that list the task (NB3). The task rules are: `UPSCALE` with a prompt, an `aspectRatio`, no images, a mask or search; `SVG_LAYERING` with search or in a chat; a non-PNG mask. They are capability because they are NB3's rules, observed on NB3. An unknown id that takes `task` is not held to them.
+- Not checked, left to the API: `8K` upscale input tier; mask and base pixel sizes; base-image size limits. Checking them needs decoding images; 2.0 §6 kept the client to counting.
+
+`responseModalities` is `['IMAGE']` for `UPSCALE` (Google's example) and `['TEXT','IMAGE']` otherwise. Whether `UPSCALE` also accepts `TEXT,IMAGE` is [VERIFY]; the choice follows the doc rather than guessing.
+
+**D35 — Layer decomposition, segmentation and dense perception ship as documentation, not API.** Google implements each as an edit prompt to NB3 with `background`/`thinkingLevel`, returning several image parts (§1.1). The package already returns every final image part, and the CLI already saves several with `_N` suffixes. So the honest wrapper is the parameters plus a README table of Google's prompts. A `decompose(image, layers)` method would claim a control the API does not give, the same reasoning as 3.0 D19. Alex's note ("Interactions API; large, verify generateContent support first") is answered by §1.1: all three are documented on `generateContent`. The one Interactions-only piece is `response_format.mime_type: "image/png"` (lossless opaque output for depth maps), which is listed as not wrapped.
+
+**D36 — Multi-turn editing is a chat on `generateContent`, not `previous_interaction_id`. Builder's call, flagged for Alex.** Alex's item 5 named `previous_interaction_id`. That field exists only on the Interactions API. Delivering it means a second image transport: an Interactions request builder for every image parameter (`response_format.image_size`, `generation_config.image_config.task`, …), a second response shape (`Interaction.steps` rather than `candidates`), and a second set of wire tests, all in one release. The 3.0 image client, every other item on the list, and Google's own `generateContent` multi-turn guidance (`ai.chats.create`) are on `generateContent`. So 4.0 adds `startChat()` → `GeminiImageChat.send()` over the SDK's `Chat`. The SDK keeps the history and the thought signatures Google requires, and resends them each turn. Config is passed per turn, because the SDK replaces rather than merges config (§1.3). What this gives up compared with `previous_interaction_id`: the history lives in the process, not on Google's side; it cannot be resumed from another process (the CLI's `--chat` works within one run, unlike `--omni-previous`); and input tokens grow per turn. **Recommended next step, if Alex wants server-side continuation: an Interactions-based image client in 4.x/5.0, as its own decision.** Google calls `generateContent` "legacy" in its docs index, but it is not deprecated. Upscaling "the previous turn" without resending images cannot be expressed through the SDK's chat, which refuses an empty message (§1.3). In a chat, an upscale must pass its images.
+
+**D37 — Video understanding: `mediaProcessing` and `videoMetadata.fps`.** `mediaProcessing` is sent uppercase on the video part, beside `fileData` (Google's example). Its shape rule is "an enum-like name". `fps` must be a finite number in (0, 24]: Google's documented range for every model, refused at 30 on `gemini-3.8-flash` [PROBE], so it is a shape rule. It throws `ValidationError`, the first `ValidationError` in the video-understanding client, which had no validation table (README: "it has no constraint table"). Whether `AGENTIC` together with clipping or `fps` is refused, ignored or honoured is [VERIFY]. The client does not block it.
+
+**D38 — `gemini-3.1-flash-image` is not marked deprecated.** Alex left this optional. Google names a replacement but announces no shutdown and does not list the model as deprecated (§1.1). A `@deprecated` tag would put strikethrough on every caller's `MODELS.GEMINI_3_1_FLASH` and claim more than Google says. The README and the `Models` type say what Google says: a recommended replacement and no shutdown. If Google sets a date, D16's lifecycle gate removes the model in the next release.
+
+**D39 — Omni reference videos.** `referenceVideos` is a separate parameter from `video`. They are different roles (a likeness source vs. the clip to edit), and Google forbids combining them. They are sent as video blocks after any edit video and before the images. Capability rules: more than `maxReferenceVideos` (3); more than `maxReferenceVideosLong` (1) when `durationSeconds` is over `interpolationAndExtensionMaxSeconds` (10); any with `video` or `previousInteractionId`. All [DOC]; §1.2 could not reach the count check for free. The 3 s per-clip limit is left to the API, because the client does not know a clip's length. CLI `--omni-ref-video` uploads through the Files API and deletes in `finally`, like `--omni-video`.
+
+**D40 — The CLI's prompt-less run.** `--task UPSCALE` is the one image run without `--prompt`. It makes one request and writes `…_upscale.*`. `--task UPSCALE` with `--prompt` exits 1 before the network, because Google refuses the pair. `--chat` turns the prompts into turns of one `GeminiImageChat`, with `--input-image`/`--mask` on the first turn only; outside image mode it exits 1. An `image/svg+xml` part is saved as `.svg`. Grounding sources (`groundingChunks[].web.uri`, `.image.sourceUri`) are printed, because Google's display terms require a link to each containing page, and `groundingMetadata` is written to the metadata as `grounding`.
+
+## 5. What did not change
+
+The `generateContent` body for any 3.x parameter set (wire test "none of the new parameters set → the 3.0 request, unchanged"; every 3.0 wire test passes unmodified). Error surface (D13, D26–D31). Omni's no-retry (D22). The catalog rule (D2) and passthrough (D3).
+
+## 6. Known gaps (README → Known limitations)
+
+Video-to-image; the Interactions image surface (`previous_interaction_id`, `response_format.mime_type`); `includeThoughts` as a request option; image-client timeouts (Google advises ≥ 300 s for layers, `4K`/`8K`, SVG; the SDK default sets none, as in 3.x).
+
+## 7. Ship gate
+
+### 7.1 Checks
+
+`npm run verify` (typecheck, build, 534 tests), `check:lifecycle` live and `--offline` (7 ids, all without a shutdown), `check:lifecycle --control` (fails as designed), `check:release`, README tables. Negative controls run in this build: the bare SDK bump (6 failures, D32); per-turn chat config dropped (1 failure, D36); the `MASK` tag dropped (1 failure, D34).
+
+### 7.2 Paid live battery — **not run; waits for Alex's budget call**
+
+Estimated **≈ $5–8** at Google's 2026-12-13 prices (NB3 1K $0.034, 2K $0.050, 4K $0.113, 8K $0.340 per image; Omni at 360p). Each line settles a [VERIFY]:
+
+1. NB3 `background` `TRANSPARENT` / `OPAQUE` / `AUTO` at 1K: PNG with alpha / JPEG / either.
+2. NB3 `UPSCALE` 1K→2K, →4K, and a 2K→8K pass; one output per input; whether `responseModalities: TEXT,IMAGE` is also accepted (D34).
+3. NB3 `SVG_LAYERING` 2K: an `image/svg+xml` part and a PNG preview; CLI writes `.svg`.
+4. NB3 mask edit (text-first part order, D34) and a layer decomposition (4 layers): unmasked pixels kept; Layer 0 JPEG, others PNG.
+5. NB3 `1024x1536`, `8K` generation, thinking `MINIMAL`/`HIGH`.
+6. Grounding: NB3 web+image, `gemini-3-pro-image` web; `groundingMetadata` shape (`image.sourceUri`).
+7. `gemini-3-pro-image` with a `thinkingLevel` in `warn` mode: settles whether its row should list levels (D33/§1.2 inconclusive).
+8. Chat: three turns on NB3; the third sees the first's image; a turn after a refused turn.
+9. Video understanding on an Omni clip: `AGENTIC`; `fps: 0.5`; `AGENTIC` + clipping (D37).
+10. Omni: two 3 s 360p clips as reference videos at 8 s (accepted), two at 12 s and four at 8 s (expected refusals, D39); a reference video + `previousInteractionId` sent in `warn` mode.
+11. A free-tier key on NB3, if one is available (D33). Otherwise stays [VERIFY].
+
+## 8. Open questions for Alex
+
+- **Q1 (D36).** Is chat-based multi-turn acceptable for 4.0, or should `previous_interaction_id` (an Interactions image client) block the release?
+- **Q2 (§7.2).** Budget for the paid battery (estimate above).
+- **Q3 (D38).** Confirm: no `@deprecated` on `gemini-3.1-flash-image`.
+
+## Changelog
+
+- v0.1.0 (2026-12-13): first version, written with the build on `release/4.0`.
