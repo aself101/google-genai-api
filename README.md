@@ -106,9 +106,12 @@ Each Omni `generate` is a billed generation and is never retried automatically, 
 | `@google/genai ^2.32.0` | `^3.9.0`. SDK 3.x defaults to API version `v1`, which has no `imageConfig.task` and no Omni; every client here pins `v1beta` in code, so the SDK's `GOOGLE_GENAI_API_VERSION` variable does not move it. |
 | `GeminiGenerateParams.prompt: string` | `prompt?: string`: optional in the type, because `task: 'UPSCALE'` takes images only. Every other request still needs one (a `ValidationError` before the network otherwise). |
 | `IMAGE_SIZES` = `512`, `1K`, `2K`, `4K` | Adds `8K` (Nano Banana 3). Code that lists `IMAGE_SIZES` to users shows it. |
+| `imageSize` shape: `512` / `2K` style only | Also `'<width>x<height>'` (`ImageSize` gains the form). A pixel size **with** `aspectRatio` is a shape violation for every model id, cataloged or not, because Google rejects the pair. |
 | — | Added: `gemini-nano-banana-3` (`MODELS.GEMINI_NANO_BANANA_3`); `background`, `task`, `mask`, `thinkingLevel`, `googleSearch` and pixel `imageSize` on `generateWithGemini`; `startChat()` for multi-turn editing; Omni `referenceVideos`; video understanding `mediaProcessing` and `videoMetadata.fps`. |
 
 The default image model is still `gemini-nano-banana-2.1`. Nano Banana 3 is paid tier only, so it is opt-in: pass `model: 'gemini-nano-banana-3'`.
+
+**Not yet exercised against a real generation.** The 4.0 additions are built from Google's docs and the SDK's types, checked by wire tests and by requests Google refused before generating. No transparent image, upscale, SVG, mask edit, chat, grounded image, `AGENTIC` video or Omni reference video has been generated through this release yet ([Known limitations](#known-limitations)).
 
 ## Upgrading to 3.0
 
@@ -161,7 +164,7 @@ At the extreme ratios (`1:4`, `4:1`, `1:8`, `8:1`) Flash and Lite return the exa
 
 `imageSize` is a resolution tier, not a fixed edge: on `gemini-3.1-flash-image`, `2K` gave 2048×2048 at `1:1` and 2816×1536 at the model's default framing (live, 2026-09-22). All images carry Google's SynthID watermark.
 
-`gemini-nano-banana-3` (released 2026-12-08) is **paid tier only**: Google lists no free-tier price for it. It is the only cataloged model with `background`, `task`, `mask`, `8K` and `'<width>x<height>'` sizes. Each of those was sent to every other cataloged model on 2026-12-13 and refused, before generation. See [Nano Banana 3](#nano-banana-3). Its output is priced like Nano Banana 2.1's at 1K-4K (about $0.034 per 1K image), and 8K is about $0.34 per image (Google's price list, 2026-12-13).
+`gemini-nano-banana-3` (released 2026-12-08) is **paid tier only**: Google lists no free-tier price for it. It is the only cataloged model with `background`, `task`, `mask`, `8K` and `'<width>x<height>'` sizes. On 2026-12-13, requests built to be refused (so unbilled) showed `background`, both tasks and pixel sizes refused by name on every other cataloged model. For `mask` and `8K` on those models the probes hit another check first, so those rows rest on Google's docs. See [Nano Banana 3](#nano-banana-3). Its output is priced like Nano Banana 2.1's at 1K-4K (about $0.034 per 1K image), and 8K is about $0.34 per image (Google's price list, 2026-12-13).
 
 `gemini-3.1-flash-image` stays cataloged and is not marked deprecated: Google's deprecations page names `gemini-nano-banana-3` as its recommended replacement but announces no shutdown, and does not list it as deprecated. If Google sets a date, `check:lifecycle` fails and the model leaves the catalog.
 
@@ -261,7 +264,7 @@ Every request sends `responseModalities: ['TEXT', 'IMAGE']` (`['IMAGE']` for `UP
 
 ### Nano Banana 3
 
-`gemini-nano-banana-3` adds these, all on the same `generateWithGemini` call. Google documents them for both `generateContent` and the Interactions API; this package uses `generateContent`.
+`gemini-nano-banana-3` adds these, all on the same `generateWithGemini` call. Google documents them for both `generateContent` and the Interactions API; this package uses `generateContent`. None has been run live through 4.0 yet ([Upgrading to 4.0](#upgrading-to-40)).
 
 ```typescript
 const NB3 = 'gemini-nano-banana-3';
@@ -292,7 +295,7 @@ await api.generateWithGemini({ model: NB3, prompt: 'A wide banner', imageSize: '
 | Instance segmentation | "Segment each corn kernel in a distinct solid color, the other pixels will be solid black. No gradients, no borders, just solid colors." | `thinkingLevel: 'HIGH'` |
 | Depth / surface normals | Google's colour-scale prompts ("Produce a metric depth map of this image using a continuous rainbow gradient: black at 0m …") | `thinkingLevel: 'HIGH'`. Opaque output is JPEG on `generateContent`, so compression touches the encoded values. Google offers lossless PNG only on the Interactions API. |
 
-Rules Google states, enforced before the network on Nano Banana 3: `UPSCALE` takes no prompt, no `aspectRatio`, 1-14 images and `2K`/`4K`/`8K`, and no search tools; `SVG_LAYERING` takes no search tools and only a single turn, not a chat; a mask must be PNG; a pixel `imageSize` cannot be combined with `aspectRatio`. Rules Google states that the client does not check: `8K` upscaling needs at least a `2K`-tier input, the mask must match the base image's pixel size, and the base image must be between 512×512 and the 2K budget. The API rejects those. Google advises a client timeout of 300 s or more for layers, `4K`/`8K` and SVG output. The image client sets no timeout of its own ([Known limitations](#known-limitations)).
+Checked before the network on Nano Banana 3 (capability rules, so `warn` sends anyway): `UPSCALE` takes no prompt, no `aspectRatio`, 1-14 images and `2K`/`4K`/`8K`, and no search tools; `SVG_LAYERING` takes no search tools and only a single turn, not a chat; a mask must be PNG. For every model id (a shape rule): a pixel `imageSize` cannot be combined with `aspectRatio`. Rules Google states that the client does not check: `8K` upscaling needs at least a `2K`-tier input, the mask must match the base image's pixel size, and the base image must be between 512×512 and the 2K budget. The API rejects those. Google advises a client timeout of 300 s or more for layers, `4K`/`8K` and SVG output. The image client sets no timeout of its own ([Known limitations](#known-limitations)).
 
 ### Multi-turn editing
 
@@ -446,7 +449,7 @@ Exceptions, the same in every environment:
 
 ## Public API
 
-Types for everything below — `GeminiGenerateParams`, `GeminiResponse`, `OmniGenerateParams`, `OmniResult`, `ModelConstraint`, `Violation`, … — are exported from the root: `import type { … } from 'google-genai-api'`.
+Types for everything below — `GeminiGenerateParams`, `GeminiResponse`, `GeminiChatOptions`, `GeminiChatSendParams`, `GroundingMetadata`, `ImageBackground`, `ImageTask`, `ImageThinkingLevel`, `SearchType`, `VideoMediaProcessing`, `OmniGenerateParams`, `OmniResult`, `ModelConstraint`, `Violation`, … — are exported from the root: `import type { … } from 'google-genai-api'`.
 
 ### `google-genai-api`
 
@@ -621,6 +624,19 @@ Images take the extension of the bytes the model returned (JPEG from the current
 }
 ```
 
+With `--search` and `--chat` the same file gains:
+
+```json
+{
+  "chat": { "turn": 2 },
+  "parameters": { "googleSearch": ["web", "image"] },
+  "grounding": {
+    "imageSearchQueries": ["timareta butterfly"],
+    "groundingChunks": [{ "image": { "sourceUri": "https://…", "imageUri": "https://…" } }, { "web": { "uri": "https://…", "title": "…" } }]
+  }
+}
+```
+
 `outputs` lists the files actually written (1.x regenerated names here that did not match).
 
 ## Security
@@ -642,7 +658,7 @@ See [Known limitations](#known-limitations) for what the URL checks do not cover
 - **Some Omni mistakes cost a generation instead of an error.** Continuing a `store: false` interaction silently makes a new video. Extending past 30 s in total fails only after about a minute of server time ("Request contains an invalid argument"). The client cannot check either one, because it does not know an earlier interaction's storage or length.
 - **An Omni call that times out may still have been billed.** The request is synchronous; if the client gives up, Google may finish the video anyway, and there is no operation to resume. Raise `timeoutMs` for 4k or 15 s rather than retrying.
 - **What has been exercised live.** 4.0: on 2026-12-13, only requests Google refuses before generating (unbilled). They established the `v1beta` requirement, which model takes which Nano Banana 3 feature, and the `UPSCALE`, pixel-size and `fps` rules. **No 4.0 generation has been run yet**: transparent output, upscaling, SVG, masks, chats, grounding, `AGENTIC` video and Omni reference videos are built from Google's docs and the SDK's types, and checked by wire tests. 3.0: the battery in [docs/LIVE-BATTERY-2026-11-08.md](docs/LIVE-BATTERY-2026-11-08.md) (through the built package; one key, US region). It covered the Nano Banana 2.1 grid; every Omni aspect ratio, resolution and duration; every mode, task and delivery; editing and extension, including uploaded videos; video understanding on `gemini-3.8-flash`; the error surface; and the CLI. Image models and video understanding from 2.0: [docs/LIVE-BATTERY-2026-09-23.md](docs/LIVE-BATTERY-2026-09-23.md). **Not** exercised live: other regions (Omni's EEA/CH/UK limits), a 429 or a safety refusal on Omni, the rate-limit and long-processing branches of upload polling, and Pro's thought parts.
-- **No total-size check on input images.** Validation checks the count; the Gemini API rejects requests over its inline size limit. Only three input images have been exercised live.
+- **No total-size check on input images.** Validation checks the count; the Gemini API rejects requests over its inline size limit. Up to 14 input images were exercised live on Nano Banana 2.1 (3.0 battery); 4.0 has not exercised Nano Banana 3's.
 - **The constraint tables come from Google's docs and a set of live probes** (see the list above). `capabilityValidation: 'warn'` exists because the docs have been wrong. Omni's regional limits (uploaded-video editing in the EEA, CH, UK) are not modeled.
 - **A vendor field this package does not declare cannot be sent.** The SDK only serializes fields it knows; new ones arrive in a release.
 - **SDK drift is detected weekly, not prevented.** The package depends on `@google/genai ^3.9.0`; a new 3.x minor is tested by the weekly workflow, not at your install.

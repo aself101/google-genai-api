@@ -288,10 +288,24 @@ describe('CLI — 4.0 image features', () => {
     expect(files(NB3).filter((f) => f.endsWith('.png'))).toHaveLength(1);
   });
 
-  it('--task UPSCALE with --prompt exits 1 before any request', () => {
+  it('--task UPSCALE with --prompt on Nano Banana 3 exits 1 before any request (the client\'s capability rule)', () => {
     const r = cli(['--model', NB3, '--task', 'upscale', '--prompt', 'x', '--input-image', pngFile()]);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('takes images only');
+    expect(r.stderr).toContain('Omit prompt');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('--task UPSCALE with --prompt under --capability-validation warn is sent, as the library does (run #1, CGC-1)', () => {
+    const r = cli(['--model', NB3, '--task', 'UPSCALE', '--prompt', 'x', '--input-image', pngFile(), '--capability-validation', 'warn'],
+      [imageResponse([{ inlineData: { mimeType: 'image/png', data: PNG } }])]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.requests[0].body!).contents[0].parts[0]).toEqual({ text: 'x' });
+  });
+
+  it('a capability message names the model that has the feature', () => {
+    const r = cli(['--gemini', '--prompt', 'x', '--background', 'TRANSPARENT']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('supported by: gemini-nano-banana-3');
     expect(r.requests).toHaveLength(0);
   });
 
@@ -354,6 +368,33 @@ describe('CLI — 4.0 image features', () => {
     const r = cli(['--omni', '--chat', '--prompt', 'x']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('--chat is for image mode');
+  });
+});
+
+describe('CLI — flags checked before any upload (consumer-validate run #1)', () => {
+  // The input files do not exist. Reaching the upload would fail with
+  // "not found"; these must fail on the flag first, with no request.
+  it('--video-fps 30 is refused before the video is read or uploaded', () => {
+    const r = cli(['--video', '--input-video', path.join(dir, 'missing.mp4'), '--prompt', 'x', '--video-fps', '30']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('fps must be a number in (0, 24]');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('four --omni-ref-video are refused before any upload', () => {
+    const refs = ['a', 'b', 'c', 'd'].flatMap((n) => ['--omni-ref-video', path.join(dir, `${n}.mp4`)]);
+    const r = cli(['--omni', '--prompt', 'x', ...refs]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Maximum 3 reference videos');
+    expect(r.stdout).not.toContain('Uploading');
+    expect(r.requests).toHaveLength(0);
+  });
+
+  it('two --omni-ref-video at --omni-duration 12 are refused before any upload', () => {
+    const r = cli(['--omni', '--prompt', 'x', '--omni-duration', '12', '--omni-ref-video', path.join(dir, 'a.mp4'), '--omni-ref-video', path.join(dir, 'b.mp4')]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('at most 1 reference video');
+    expect(r.requests).toHaveLength(0);
   });
 });
 

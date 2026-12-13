@@ -169,7 +169,8 @@ export class GoogleGenAIAPI {
 
   /**
    * Generate image with Gemini models.
-   * Supports text-to-image, image-to-image, and semantic masking; on Nano
+   * Supports text-to-image and image-to-image, including editing a region
+   * the prompt describes ("semantic masking", no mask image); on Nano
    * Banana 3 also transparent output, upscaling, layered SVG, mask editing,
    * layer decomposition and segmentation (the last two are prompts; see README).
    *
@@ -261,15 +262,14 @@ export class GoogleGenAIAPI {
     // Config is passed per message (the SDK uses a message's config in place
     // of the chat's, not merged with it), so the chat itself carries none.
     const chat = this.client.chats.create({ model });
-    return new GeminiImageChat(this, chat, model);
+    return new GeminiImageChat(model, (params) => this._sendChatTurn(chat, model, params), () => chat.getHistory());
   }
 
   /**
    * One chat turn, for {@link GeminiImageChat}. Same validation and errors as
    * {@link generateWithGemini}, with the chat-only rules (`chat: true`).
-   * @internal
    */
-  async _sendChatTurn(chat: Chat, model: string, params: GeminiChatSendParams): Promise<GeminiResponse> {
+  private async _sendChatTurn(chat: Chat, model: string, params: GeminiChatSendParams): Promise<GeminiResponse> {
     const inputImages = params.inputImages ?? [];
     this._checkParams(model, { ...params, inputImages, chat: true });
     this.logger.info(`Chat turn with ${model} (input images: ${inputImages.length}${params.task ? `, task: ${params.task}` : ''})`);
@@ -343,13 +343,14 @@ export class GeminiImageChat {
   /** The model every turn uses. */
   readonly model: string;
 
-  /** @internal Use {@link GoogleGenAIAPI.startChat}. */
-  constructor(
-    private readonly api: GoogleGenAIAPI,
-    private readonly chat: Chat,
-    model: string
-  ) {
+  private readonly sendTurn: (params: GeminiChatSendParams) => Promise<GeminiResponse>;
+  private readonly readHistory: () => Content[];
+
+  /** Not for direct use: create a chat with {@link GoogleGenAIAPI.startChat}. */
+  constructor(model: string, sendTurn: (params: GeminiChatSendParams) => Promise<GeminiResponse>, readHistory: () => Content[]) {
     this.model = model;
+    this.sendTurn = sendTurn;
+    this.readHistory = readHistory;
   }
 
   /**
@@ -357,16 +358,17 @@ export class GeminiImageChat {
    * `model` and `mode`; earlier turns, their images included, are context.
    * `task: 'SVG_LAYERING'` is refused (Google: single turn only). To upscale,
    * pass the images in `inputImages`.
+   * @returns The turn's response, as `generateWithGemini` returns it
    * @throws ValidationError before any network call; Error if the turn fails
    *   (a failed turn is not added to the history)
    */
   send(params: GeminiChatSendParams): Promise<GeminiResponse> {
-    return this.api._sendChatTurn(this.chat, this.model, params);
+    return this.sendTurn(params);
   }
 
   /** The conversation so far: user turns and model turns, as Google receives them. */
   getHistory(): Content[] {
-    return this.chat.getHistory();
+    return this.readHistory();
   }
 }
 

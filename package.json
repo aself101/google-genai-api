@@ -10,28 +10,28 @@
   },
   "exports": {
     ".": {
-      "import": "./dist/api.js",
-      "types": "./dist/api.d.ts"
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js"
     },
     "./api": {
-      "import": "./dist/api.js",
-      "types": "./dist/api.d.ts"
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js"
     },
     "./video": {
-      "import": "./dist/video-api.js",
-      "types": "./dist/video-api.d.ts"
+      "types": "./dist/video-api.d.ts",
+      "import": "./dist/video-api.js"
     },
     "./omni": {
-      "import": "./dist/omni-api.js",
-      "types": "./dist/omni-api.d.ts"
+      "types": "./dist/omni-api.d.ts",
+      "import": "./dist/omni-api.js"
     },
     "./utils": {
-      "import": "./dist/utils.js",
-      "types": "./dist/utils.d.ts"
+      "types": "./dist/utils.d.ts",
+      "import": "./dist/utils.js"
     },
     "./config": {
-      "import": "./dist/config.js",
-      "types": "./dist/config.d.ts"
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js"
     }
   },
   "files": [

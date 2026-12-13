@@ -217,10 +217,6 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
       imageToImage: true,
       semanticMasking: true,
       naturalLanguageEditing: true,
-      maskEditing: true,
-      transparency: true,
-      upscaling: true,
-      svgLayering: true,
     },
     responseFormat: 'parts',
   },
@@ -428,6 +424,34 @@ const IMAGE_MIME_SHAPE = /^image\/[a-z0-9.+-]+$/;
 const ENUM_SHAPE = /^[A-Za-z][A-Za-z_]*$/;
 const SEARCH_TYPE_SHAPE = /^[a-z]+$/;
 
+/**
+ * " (supported by: <ids>)" for the cataloged image models whose row has the
+ * feature, so a capability message names where to go. Empty when none do.
+ */
+function supportersOf(has: (c: ModelConstraint) => unknown): string {
+  const ids = IMAGE_MODEL_IDS.filter((id) => Boolean(has(MODEL_CONSTRAINTS[id] as ModelConstraint)));
+  return ids.length > 0 ? ` (supported by: ${ids.join(', ')})` : '';
+}
+
+/**
+ * Shape violations of video-understanding parameters (spec 4.0 D37): `fps` in
+ * (0, 24] and `mediaProcessing` an enum-like name. Pure. The video client
+ * throws on any of them; the CLI checks them before uploading.
+ */
+export function getVideoUnderstandingViolations(params: { videoMetadata?: { fps?: unknown }; mediaProcessing?: unknown }): Violation[] {
+  const violations: Violation[] = [];
+  const fps = params.videoMetadata?.fps;
+  if (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 24)) {
+    // Google: "Valid fps values are in (0, 24]"; 30 is refused live ("fps must be less than or equal to 24").
+    violations.push({ kind: 'shape', param: 'videoMetadata.fps', value: fps, message: `fps must be a number in (0, 24]. Got: ${String(fps)}` });
+  }
+  const mp = params.mediaProcessing;
+  if (mp !== undefined && (typeof mp !== 'string' || !ENUM_SHAPE.test(mp))) {
+    violations.push({ kind: 'shape', param: 'mediaProcessing', value: mp, message: `Invalid mediaProcessing '${String(mp)}': expected a name such as 'STATIC' or 'AGENTIC'` });
+  }
+  return violations;
+}
+
 /** True for an `imageSize` of the form `'<width>x<height>'`. */
 export function isPixelImageSize(size: unknown): boolean {
   return typeof size === 'string' && IMAGE_SIZE_PIXELS_SHAPE.test(size);
@@ -512,7 +536,7 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   if (params.mask !== undefined) {
     checkImage('mask', params.mask, 'The mask');
     if ((params.inputImages ?? []).length === 0) {
-      shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages');
+      shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages (CLI: the first --input-image)');
     }
   }
 
@@ -553,7 +577,8 @@ export function getModelViolations(model: string, params: ModelValidationParams)
     const value = upper(params[param]);
     if (value === undefined || !ENUM_SHAPE.test(value)) return;
     if (!allowed) {
-      cap(param, params[param], `${model} does not accept ${param}${param === 'thinkingLevel' ? ' (Google documents no level for it)' : ''}`);
+      const others = supportersOf((c) => c[param === 'background' ? 'backgrounds' : param === 'task' ? 'tasks' : 'thinkingLevels']);
+      cap(param, params[param], `${model} does not accept ${param}${param === 'thinkingLevel' ? ' (Google documents no level for it)' : ''}${others}`);
     } else if (!allowed.includes(value)) {
       cap(param, params[param], `Invalid ${param} '${params[param]}' for ${model}. Must be one of: ${allowed.join(', ')}`, allowed);
     }
@@ -575,7 +600,7 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   }
   if (params.mask !== undefined) {
     if (!constraints.maskEditing) {
-      cap('mask', 'mask', `${model} does not support mask editing (Nano Banana 3 does). Describe the region in the prompt instead`);
+      cap('mask', 'mask', `${model} does not support mask editing${supportersOf((c) => c.maskEditing)}. Or describe the region to change in the prompt`);
     } else if (params.mask?.mimeType !== 'image/png') {
       // Google: the MASK must be image/png; JPEG returns 400 (image-generation guide).
       cap('mask.mimeType', params.mask?.mimeType, 'The mask must be a PNG (image/png): JPEG compression breaks the black/white boundary', ['image/png']);

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | v0.1.0 (built on branch `release/4.0`; free probes run 2026-12-13; **paid live battery not run**) |
+| Version | v0.1.1 (built on branch `release/4.0`; free probes run 2026-12-13; consumer-validate run #1 folded; **paid live battery not run**) |
 | Date | 2026-12-13 |
 | Target repo | `misc/npm-packages/google-genai-api`, branch `release/4.0` |
 | From → To | 3.0.0 (`099dd73`, published 2026-11-08) → 4.0.0 |
@@ -37,6 +37,7 @@ Script `scripts/probes-4.0.mjs`; record `probes-4.0-2026-12-13.jsonl`.
 | Does `v1` know `imageConfig.task`? | No: "Unknown name \"task\" at 'generation_config.image_config'". `models.list` on `v1`: 29 models, no `gemini-omni-1.2-flash`; on `v1beta`: 70, with it. Bogus-key control → 400. |
 | Pixel sizes, per model | NB3 accepts the form ("Supported values are: 1K, 2K, 4K, 8K, or '<width>x<height>'"); with `aspectRatio` → "aspect_ratio cannot be specified when image_size is set to custom pixel dimensions". NB2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro → "Unsupported image_size '1024x1024'". |
 | `background` off NB3 | NB2.1, 3.1 Flash, 3 Pro → "Transparent image generation is not supported by this model". |
+| `mask`, `8K` off NB3 | Inconclusive: refused by the size check (`'3K'`) and the background enum (`CLEARX`) first. Those rows are [DOC]. |
 | `task` off NB3 | `UPSCALE` and `SVG_LAYERING` → "… is not supported for model …" on NB2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro. |
 | Upscale rules on NB3 | text → "Upsampling doesn't accept text"; `aspectRatio` → refused; `1K` → "Supported values are: 2K, 4K, 8K"; 15 images → "takes 1 to 14 images, from the request or else the previous model turn". |
 | Thinking | NB3 `LOW` refused; 3.1 Flash `MEDIUM` refused. 3 Pro: inconclusive (the size check fired first). |
@@ -75,7 +76,7 @@ Rule classification (D30: scope decides):
 
 **D39 — Omni reference videos.** `referenceVideos` is a separate parameter from `video`. They are different roles (a likeness source vs. the clip to edit), and Google forbids combining them. They are sent as video blocks after any edit video and before the images. Capability rules: more than `maxReferenceVideos` (3); more than `maxReferenceVideosLong` (1) when `durationSeconds` is over `interpolationAndExtensionMaxSeconds` (10); any with `video` or `previousInteractionId`. All [DOC]; §1.2 could not reach the count check for free. The 3 s per-clip limit is left to the API, because the client does not know a clip's length. CLI `--omni-ref-video` uploads through the Files API and deletes in `finally`, like `--omni-video`.
 
-**D40 — The CLI's prompt-less run.** `--task UPSCALE` is the one image run without `--prompt`. It makes one request and writes `…_upscale.*`. `--task UPSCALE` with `--prompt` exits 1 before the network, because Google refuses the pair. `--chat` turns the prompts into turns of one `GeminiImageChat`, with `--input-image`/`--mask` on the first turn only; outside image mode it exits 1. An `image/svg+xml` part is saved as `.svg`. Grounding sources (`groundingChunks[].web.uri`, `.image.sourceUri`) are printed, because Google's display terms require a link to each containing page, and `groundingMetadata` is written to the metadata as `grounding`.
+**D40 — The CLI's prompt-less run.** `--task UPSCALE` is the one image run without `--prompt`. It makes one request and writes `…_upscale.*`. `--task UPSCALE` with `--prompt` goes to the client like any request: on a model that lists `UPSCALE` it is a capability violation (exit 1, or sent under `--capability-validation warn`). The CLI does not add a rule of its own (run #1, CGC-1). Flags whose rules do not depend on the prompt (`--video-fps`, `--video-processing`, Omni counts and durations) are checked before any upload. `--chat` turns the prompts into turns of one `GeminiImageChat`, with `--input-image`/`--mask` on the first turn only; outside image mode it exits 1. An `image/svg+xml` part is saved as `.svg`. Grounding sources (`groundingChunks[].web.uri`, `.image.sourceUri`) are printed, because Google's display terms require a link to each containing page, and `groundingMetadata` is written to the metadata as `grounding`.
 
 ## 5. What did not change
 
@@ -107,6 +108,17 @@ Estimated **≈ $5–8** at Google's 2026-12-13 prices (NB3 1K $0.034, 2K $0.050
 10. Omni: two 3 s 360p clips as reference videos at 8 s (accepted), two at 12 s and four at 8 s (expected refusals, D39); a reference video + `previousInteractionId` sent in `warn` mode.
 11. A free-tier key on NB3, if one is available (D33). Otherwise stays [VERIFY].
 
+## 7.3 consumer-validate run #1 (tracker `google-genai-api`, personal org, 2026-12-13)
+
+WARN: gate min 74 (bored-observer) under 75; average 87. Folded in the same branch:
+- CGC-3: README and test titles said `mask`/`8K` were refused live on the other models; the probes hit other checks first. Wording corrected; test cases carry [PROBE]/[DOC]; §1.2 gains the row.
+- CGC-1 → **D40 amended**: the CLI no longer hard-exits `--task UPSCALE` with `--prompt`. The client's capability rule decides, so `warn` and uncataloged ids behave as in the library.
+- DX: `--video-fps`/`--video-processing` and the Omni count/duration rules are checked before any upload (`getVideoUnderstandingViolations`, and `getOmniViolations` with placeholder URIs). Negative control: the 3 new CLI tests and the 2 UPSCALE tests fail on the pre-fix `cli.ts`.
+- DX: a capability message names the cataloged models that have the feature.
+- `_sendChatTurn` is private now; `GeminiImageChat` receives closures, so no underscore method ships in `.d.ts`.
+- Docs: untested-live notice moved to Upgrading to 4.0 and the Nano Banana 3 section; types listed; metadata sample; `features` no longer duplicates the enforced fields.
+- Left open: **CGC-2** (a chat turn's mask needs an input image, though Google may take the previous turn as base) → §7.2 item 8; **CGC-4** (`semantic-masking` mode is inert; removing it is a breaking type change, and wording now separates it from `mask`); bored-observer's repetition of 3.0 billing text.
+
 ## 8. Open questions for Alex
 
 - **Q1 (D36).** Is chat-based multi-turn acceptable for 4.0, or should `previous_interaction_id` (an Interactions image client) block the release?
@@ -116,3 +128,4 @@ Estimated **≈ $5–8** at Google's 2026-12-13 prices (NB3 1K $0.034, 2K $0.050
 ## Changelog
 
 - v0.1.0 (2026-12-13): first version, written with the build on `release/4.0`.
+- v0.1.1 (2026-12-13): §7.3 run #1 folded; D40 amended (UPSCALE+prompt is the client's capability rule, not a CLI exit); §1.2 `mask`/`8K` row marked inconclusive (CGC-3).

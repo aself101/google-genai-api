@@ -363,18 +363,22 @@ describe('Validation Functions', () => {
       }
     });
 
-    describe('the other cataloged models refuse the Nano Banana 3 features (live 2026-12-13)', () => {
+    // Provenance per case: [PROBE] = a refusal naming this feature, 2026-12-13
+    // (docs/specs/probes-4.0-2026-12-13.jsonl); [DOC] = Google's docs only. The
+    // 8K and mask probes on these models were refused by another check first
+    // (consumer-validate run #1, CGC-3), so those rows rest on the docs.
+    describe('the other cataloged models refuse the Nano Banana 3 features', () => {
       const cases: Array<[string, string, Parameters<typeof getModelViolations>[1], string]> = [
-        [MODELS.GEMINI_NANO_BANANA_2_1, 'background', { prompt: 'x', background: 'TRANSPARENT' }, 'background'],
-        [MODELS.GEMINI_3_1_FLASH, 'UPSCALE', { task: 'UPSCALE', inputImages: [img] }, 'task'],
-        [MODELS.GEMINI_3_PRO, 'SVG_LAYERING', { prompt: 'x', task: 'SVG_LAYERING' }, 'task'],
-        [MODELS.GEMINI_3_PRO, 'a pixel size', { prompt: 'x', imageSize: '1024x1024' }, 'imageSize'],
-        [MODELS.GEMINI_NANO_BANANA_2_1, '8K', { prompt: 'x', imageSize: '8K' }, 'imageSize'],
-        [MODELS.GEMINI_NANO_BANANA_2_1, 'a mask', { prompt: 'x', inputImages: [img], mask: png('m') }, 'mask'],
-        [MODELS.GEMINI_3_1_FLASH, 'thinkingLevel MEDIUM (live: refused)', { prompt: 'x', thinkingLevel: 'MEDIUM' }, 'thinkingLevel'],
-        [MODELS.GEMINI_3_PRO, 'any thinkingLevel (none documented)', { prompt: 'x', thinkingLevel: 'HIGH' }, 'thinkingLevel'],
-        [MODELS.GEMINI_3_PRO, 'Image Search (web only)', { prompt: 'x', googleSearch: ['image'] }, 'googleSearch'],
-        [MODELS.GEMINI_3_1_FLASH_LITE, 'any search grounding', { prompt: 'x', googleSearch: ['web'] }, 'googleSearch'],
+        [MODELS.GEMINI_NANO_BANANA_2_1, 'background [PROBE]', { prompt: 'x', background: 'TRANSPARENT' }, 'background'],
+        [MODELS.GEMINI_3_1_FLASH, 'UPSCALE [PROBE]', { task: 'UPSCALE', inputImages: [img] }, 'task'],
+        [MODELS.GEMINI_3_PRO, 'SVG_LAYERING [PROBE]', { prompt: 'x', task: 'SVG_LAYERING' }, 'task'],
+        [MODELS.GEMINI_3_PRO, 'a pixel size [PROBE]', { prompt: 'x', imageSize: '1024x1024' }, 'imageSize'],
+        [MODELS.GEMINI_NANO_BANANA_2_1, '8K [DOC]', { prompt: 'x', imageSize: '8K' }, 'imageSize'],
+        [MODELS.GEMINI_NANO_BANANA_2_1, 'a mask [DOC]', { prompt: 'x', inputImages: [img], mask: png('m') }, 'mask'],
+        [MODELS.GEMINI_3_1_FLASH, 'thinkingLevel MEDIUM [PROBE]', { prompt: 'x', thinkingLevel: 'MEDIUM' }, 'thinkingLevel'],
+        [MODELS.GEMINI_3_PRO, 'any thinkingLevel [DOC: none documented]', { prompt: 'x', thinkingLevel: 'HIGH' }, 'thinkingLevel'],
+        [MODELS.GEMINI_3_PRO, 'Image Search [DOC: web only]', { prompt: 'x', googleSearch: ['image'] }, 'googleSearch'],
+        [MODELS.GEMINI_3_1_FLASH_LITE, 'any search grounding [DOC]', { prompt: 'x', googleSearch: ['web'] }, 'googleSearch'],
       ];
       for (const [model, name, params, param] of cases) {
         it(`${model}: ${name}`, () => expect(kinds(model, params)).toContainEqual(['capability', param]));

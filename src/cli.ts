@@ -25,10 +25,12 @@ import {
 } from './api.js';
 import type { GeminiImageChat } from './api.js';
 import { GoogleGenAIOmniAPI } from './omni-api.js';
-import { errorMessage } from './errors.js';
+import { ValidationError, errorMessage } from './errors.js';
 import { noOutputReason } from './no-output.js';
 import {
   getGoogleGenAIApiKey,
+  getOmniViolations,
+  getVideoUnderstandingViolations,
   validateVideoParams,
   MODELS,
   DEFAULT_IMAGE_MODEL,
@@ -347,7 +349,7 @@ OMNI DURATIONS: 3-15 s (default 10); 3-10 s with first+last frame or per extensi
 
 FEATURES:
   - All images include SynthID watermarking
-  - Gemini supports natural language editing without masks
+  - Edit a region by describing it in the prompt, or (gemini-nano-banana-3) with a --mask PNG
   - Gemini image models: up to 14 aspect ratios, sizes 512–4K, up to 14 input images (per model)
   - Video understanding with ${MODELS.GEMINI_VIDEO}
   - Video clipping with start/end offsets
@@ -534,12 +536,11 @@ if (options.video) {
   }
 }
 
-// UPSCALE takes images only: the one image mode with no prompt.
+// UPSCALE takes images only: the one image mode that runs without a prompt.
+// A prompt given with it is left to the client, which refuses it as a
+// capability rule of the models that list UPSCALE (spec 4.0 D34), so
+// --capability-validation warn and uncataloged ids behave as in the library.
 const upscaleMode = Boolean(imageMode && options.task && options.task.toUpperCase() === 'UPSCALE');
-if (upscaleMode && options.prompt && options.prompt.length > 0) {
-  console.error('Error: --task UPSCALE takes images only; Google rejects a prompt with it. Drop --prompt.\n');
-  process.exit(1);
-}
 if (options.chat && !imageMode) {
   console.error('Error: --chat is for image mode (--gemini or --model).\n');
   process.exit(1);
@@ -604,8 +605,12 @@ async function handleVideoMode(apiKey: string, prompts: string[], inputVideo: st
         videoMetadata.endOffset = formatTimeOffset(validation.endSeconds);
       }
     }
-    // Number(''), Number('abc') → 0 / NaN, which the client refuses before any call.
+    // Number(''), Number('abc') → 0 / NaN, refused below.
     if (options.videoFps !== undefined) videoMetadata = { ...(videoMetadata ?? {}), fps: Number(options.videoFps) };
+    // Checked here, before the upload, so a bad flag does not cost an upload
+    // and a processing wait (consumer-validate run #1); the client checks again.
+    const videoViolations = getVideoUnderstandingViolations({ videoMetadata: videoMetadata ?? undefined, mediaProcessing: options.videoProcessing });
+    if (videoViolations.length > 0) throw new ValidationError(videoViolations);
 
     // ========================================================================
     // UPLOAD PHASE (ONCE, OUTSIDE PROMPT LOOP)
@@ -781,6 +786,27 @@ async function handleOmniMode(apiKey: string, prompts: string[]): Promise<void> 
   let uploaded: VideoUploadResult | undefined;
   const uploadedRefs: VideoUploadResult[] = [];
   const refPaths = options.omniRefVideo ?? [];
+
+  // Before any upload: the rules that do not depend on the prompt (counts,
+  // durations, reference videos with --omni-previous), with placeholder URIs
+  // for the files not yet uploaded. Same semantics as the client: shape always
+  // throws; capability throws unless --capability-validation warn.
+  const preflight: OmniGenerateParams = {
+    prompt: prompts[0] ?? 'x',
+    model,
+    ...(options.omniAspectRatio !== undefined && { aspectRatio: options.omniAspectRatio }),
+    ...(options.omniResolution !== undefined && { resolution: options.omniResolution }),
+    ...(options.omniDuration !== undefined && { durationSeconds: options.omniDuration }),
+    ...(images.length > 0 && { images }),
+    ...(options.omniVideo && { video: { uri: 'files/pending' } }),
+    ...(refPaths.length > 0 && { referenceVideos: refPaths.map(() => ({ uri: 'files/pending' })) }),
+    ...(options.omniPrevious !== undefined && { previousInteractionId: options.omniPrevious }),
+    ...(options.omniTask !== undefined && { task: options.omniTask }),
+  };
+  const preViolations = getOmniViolations(model, preflight);
+  const blocking = clientOptions.capabilityValidation === 'warn' ? preViolations.filter((v) => v.kind === 'shape') : preViolations;
+  if (blocking.length > 0) throw new ValidationError(blocking);
+
   const videoApi = options.omniVideo || refPaths.length > 0 ? new GoogleGenAIVideoAPI(apiKey, options.logLevel) : undefined;
   try {
     if (videoApi && options.omniVideo) {
@@ -866,7 +892,7 @@ async function main(): Promise<void> {
     // UPSCALE is the one run without a prompt: a single request, images only.
     const given = options.prompt === undefined ? [] : Array.isArray(options.prompt) ? options.prompt : [options.prompt];
     if (given.length === 0 && !upscaleMode) throw new Error('--prompt is required');
-    const prompts: Array<string | undefined> = upscaleMode ? [undefined] : given;
+    const prompts: Array<string | undefined> = given.length === 0 && upscaleMode ? [undefined] : given;
     totalPrompts = prompts.length;
 
     // ========================================================================

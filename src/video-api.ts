@@ -17,10 +17,9 @@ import { GoogleGenAI } from '@google/genai';
 import type { File as SdkFile, Part } from '@google/genai';
 import winston from 'winston';
 import axios from 'axios';
-import { API_VERSION, MODELS, VIDEO_TIMEOUTS, getGoogleGenAIApiKey, redactApiKey } from './config.js';
+import { API_VERSION, MODELS, VIDEO_TIMEOUTS, getVideoUnderstandingViolations, getGoogleGenAIApiKey, redactApiKey } from './config.js';
 import { validateVideoPath, pause } from './utils.js';
 import { ValidationError, errorMessage, thrownFields, toPublicError } from './errors.js';
-import type { Violation } from './errors.js';
 import { noOutputReason } from './no-output.js';
 import type {
   FileInfo,
@@ -311,15 +310,7 @@ export class GoogleGenAIVideoAPI {
       throw new Error('MIME type is required');
     }
     // Shape rules (spec 4.0 D37): both hold for every model Google documents.
-    const violations: Violation[] = [];
-    const fps = videoMetadata?.fps;
-    if (fps !== undefined && (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 24)) {
-      // Google: "Valid fps values are in (0, 24]"; 30 is refused live ("fps must be less than or equal to 24").
-      violations.push({ kind: 'shape', param: 'videoMetadata.fps', value: fps, message: `fps must be a number in (0, 24]. Got: ${String(fps)}` });
-    }
-    if (mediaProcessing !== undefined && (typeof mediaProcessing !== 'string' || !/^[A-Za-z][A-Za-z_]*$/.test(mediaProcessing))) {
-      violations.push({ kind: 'shape', param: 'mediaProcessing', value: mediaProcessing, message: `Invalid mediaProcessing '${String(mediaProcessing)}': expected 'STATIC' or 'AGENTIC'` });
-    }
+    const violations = getVideoUnderstandingViolations({ videoMetadata, mediaProcessing });
     if (violations.length > 0) throw new ValidationError(violations);
 
     this.logger.debug(
