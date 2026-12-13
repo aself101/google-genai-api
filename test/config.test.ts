@@ -407,6 +407,11 @@ describe('Validation Functions', () => {
       it('SVG_LAYERING with previousInteractionId: capability', () => {
         expect(kinds(NB3, { prompt: 'x', task: 'SVG_LAYERING', previousInteractionId: 'v1_a' })).toContainEqual(['capability', 'task']);
       });
+      it('outputMimeType is a closed list (png, jpeg): image/gif is a shape violation (consumer-validate run #3)', () => {
+        expect(kinds('gemini-9-imaginary', { prompt: 'x', outputMimeType: 'image/gif' })).toContainEqual(['shape', 'outputMimeType']);
+        expect(getModelViolations(NB3, { prompt: 'x', outputMimeType: 'image/jpeg' })).toEqual([]);
+      });
+
       it('an empty previousInteractionId or a malformed outputMimeType is a shape violation for every id', () => {
         for (const model of [NB3, 'gemini-9-imaginary']) {
           expect(kinds(model, { prompt: 'x', previousInteractionId: '' })).toContainEqual(['shape', 'previousInteractionId']);

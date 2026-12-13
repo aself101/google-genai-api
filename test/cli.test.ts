@@ -405,6 +405,23 @@ describe('CLI — image interactions (spec 4.0 D41)', () => {
     expect(r.requests).toHaveLength(0);
   });
 
+  it('SVG_LAYERING with --chat (one prompt) or --image-previous exits 1 before any request, on every path (consumer-validate run #3)', () => {
+    for (const extra of [['--chat'], ['--interactions', '--chat'], ['--image-previous', 'v1_prev']]) {
+      const r = cli(['--model', 'gemini-nano-banana-3', '--task', 'SVG_LAYERING', '--prompt', 'a', ...extra]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('single-turn only');
+      expect(r.requests).toHaveLength(0);
+    }
+  });
+
+  it('a missing --mask file names --mask, and a CLI error prints no stack trace (consumer-validate run #3)', () => {
+    const r = cli(['--model', 'gemini-nano-banana-3', '--prompt', 'x', '--mask', path.join(dir, 'nope.png')]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--mask');
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+    expect(r.requests).toHaveLength(0);
+  });
+
   it('an empty --image-previous is refused by the client, not silently sent through generateContent (code-audit run #2)', () => {
     const r = cli(['--gemini', '--image-previous', '', '--prompt', 'x']);
     expect(r.status).toBe(1);

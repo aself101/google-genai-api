@@ -301,6 +301,14 @@ describe('image chat on the wire (spec 4.0 D36)', () => {
     expect(calls[1].body.contents.at(-1).parts[1].imageMetadata).toEqual({ referenceType: 'MASK' });
   });
 
+  it('a mask after a text-only model reply is still refused: the earlier turn must hold an image (consumer-validate run #3)', async () => {
+    const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
+    nextResponse = respondJson(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'I cannot draw that.' }] }, finishReason: 'STOP' }] });
+    await chat.send({ prompt: 'something refused' });
+    await expect(chat.send({ prompt: 'paint it green', mask: { mimeType: 'image/png', data: 'bWFzaw==' } })).rejects.toThrow('A mask needs an image to edit');
+    expect(calls).toHaveLength(1);
+  });
+
   it('SVG_LAYERING in a chat is refused before the network (Google: single turn only)', async () => {
     const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
     await expect(chat.send({ prompt: 'poster', task: 'SVG_LAYERING' })).rejects.toThrow('single-turn only');
@@ -589,6 +597,13 @@ describe('video understanding: mediaProcessing and fps (spec 4.0 D37)', () => {
     nextResponse = respondJson(200, ok);
     await video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4' });
     expect(only().body.contents[0].parts[1]).toEqual({ fileData: { fileUri: 'files/abc', mimeType: 'video/mp4' } });
+  });
+
+  it('an unknown mediaProcessing (a typo) is refused before the network (consumer-validate run #3)', async () => {
+    const err = await rejection(video().generateFromVideo({ prompt: 'x', fileUri: 'files/abc', mimeType: 'video/mp4', mediaProcessing: 'AGENTC' }));
+    expect(err.name).toBe('ValidationError');
+    expect(err.message).toContain('must be one of STATIC, AGENTIC');
+    expect(calls).toHaveLength(0);
   });
 
   for (const fps of [0, -1, 30, Number.NaN]) {

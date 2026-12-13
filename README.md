@@ -105,13 +105,14 @@ Each Omni `generate` is a billed generation and is never retried automatically, 
 | Node.js ≥ 20 | **Node.js ≥ 22** |
 | `@google/genai ^2.32.0` | `^3.9.0`. SDK 3.x defaults to API version `v1`, which has no `imageConfig.task` and no Omni; every client here pins `v1beta` in code, so the SDK's `GOOGLE_GENAI_API_VERSION` variable does not move it. |
 | `GeminiGenerateParams.prompt: string` | `prompt?: string`: optional in the type, because `task: 'UPSCALE'` takes images only. Every other request still needs one (a `ValidationError` before the network otherwise). |
+| CLI `--omni`: `Interaction: <id>  (edit or extend it: --omni-previous <id>)` on one line | The id on its own line, then `Edit or extend it: --omni-previous <id>`. Copying the old line's id with its `)` gave a 400. Scripts that parse the old line need the new one. |
 | `IMAGE_SIZES` = `512`, `1K`, `2K`, `4K` | Adds `8K` (Nano Banana 3). Code that lists `IMAGE_SIZES` to users shows it. |
 | `imageSize` shape: `512` / `2K` style only | Also `'<width>x<height>'` (`ImageSize` gains the form). A pixel size **with** `aspectRatio` is a shape violation for every model id, cataloged or not, because Google rejects the pair. |
 | — | Added: `gemini-nano-banana-3` (`MODELS.GEMINI_NANO_BANANA_3`); `background`, `task`, `mask`, `thinkingLevel`, `googleSearch` and pixel `imageSize` on `generateWithGemini`; multi-turn editing two ways: `startChat()` (history in your process) and `generateWithInteractions()` with `previousInteractionId` (history stored by Google, resumable by id); Omni `referenceVideos`; video understanding `mediaProcessing` and `videoMetadata.fps`. |
 
 The default image model is still `gemini-nano-banana-2.1`. Nano Banana 3 is paid tier only, so it is opt-in: pass `model: 'gemini-nano-banana-3'`.
 
-**Exercised live on 2026-12-13** ([docs/LIVE-BATTERY-2026-12-13.md](docs/LIVE-BATTERY-2026-12-13.md), ≈ $3): every Nano Banana 3 feature, both multi-turn paths, grounding, `AGENTIC` video and Omni reference videos generated through the built package. Four findings changed the package before release (see the battery).
+**Exercised live on 2026-12-13** ([live battery](https://github.com/aself101/google-genai-api/blob/main/docs/LIVE-BATTERY-2026-12-13.md), ≈ $3): every Nano Banana 3 feature, both multi-turn paths, grounding, `AGENTIC` video and Omni reference videos generated through the built package. Its findings changed the package before release.
 
 ## Upgrading to 3.0
 
@@ -164,7 +165,7 @@ At the extreme ratios (`1:4`, `4:1`, `1:8`, `8:1`) Flash and Lite return the exa
 
 `imageSize` is a resolution tier, not a fixed edge: on `gemini-3.1-flash-image`, `2K` gave 2048×2048 at `1:1` and 2816×1536 at the model's default framing (live, 2026-09-22). All images carry Google's SynthID watermark.
 
-`gemini-nano-banana-3` (released 2026-12-08) is **paid tier only**: Google lists no free-tier price for it. It is the only cataloged model with `background`, `task`, `mask`, `8K` and `'<width>x<height>'` sizes. On 2026-12-13, requests built to be refused (so unbilled) showed `background`, both tasks and pixel sizes refused by name on every other cataloged model. For `mask` and `8K` on those models the probes hit another check first, so those rows rest on Google's docs. See [Nano Banana 3](#nano-banana-3). Its output is priced like Nano Banana 2.1's at 1K-4K (about $0.034 per 1K image), and 8K is about $0.34 per image (Google's price list, 2026-12-13).
+`gemini-nano-banana-3` (released 2026-12-08): about $0.034 per 1K image, the same as Nano Banana 2.1 up to 4K, and about $0.34 per 8K image (Google's price list, 2026-12-13). No free tier. It is the only cataloged model with `background`, `task`, `mask`, `8K` and pixel sizes; the others refuse them ([Nano Banana 3](#nano-banana-3)).
 
 `gemini-3.1-flash-image` stays cataloged and is not marked deprecated: Google's deprecations page names `gemini-nano-banana-3` as its recommended replacement but announces no shutdown, and does not list it as deprecated. If Google sets a date, `check:lifecycle` fails and the model leaves the catalog.
 
@@ -180,7 +181,7 @@ At the extreme ratios (`1:4`, `4:1`, `1:8`, `8:1`) Flash and Lite return the exa
 
 Up to 6 reference images (at most 3 per character, 2 characters). Up to 3 reference videos of at most 3 s each, or 1 when `durationSeconds` is over 10, for new videos only. Google notes that reasoning across several videos is not supported and may degrade results. An input video to edit can be up to 15 s; extension continues from its last 10 s. Omni does not take a negative prompt, system instructions or temperature. Editing or extending an *uploaded* video is not available in the EEA, Switzerland or the UK (editing videos Omni generated is). `gemini-omni-1.1-flash` is not cataloged: from 2026-12-03 Google routes it to 1.2.
 
-### Video understanding
+### Video understanding model
 
 <!-- generated:video-model -->
 Video understanding uses `gemini-3.8-flash`.
@@ -256,7 +257,7 @@ for (const part of extractGeminiParts(edited)) {
 | `imageSize` | `string` | Sent as `imageConfig.imageSize`: a tier (`512` … `8K`), or `'<width>x<height>'` on Nano Banana 3. Per-model values: [Models](#models). |
 | `inputImages` | `InlineData[]` | `{ mimeType, data }` (base64). Per-model limit: [Models](#models). |
 | `mode` | `GeminiMode` | Optional; detected from `inputImages` |
-| `thinkingLevel` | `'MINIMAL' \| 'MEDIUM' \| 'HIGH'` | `thinkingConfig.thinkingLevel`, per model ([Models](#models)). `HIGH` helps dense layouts and layer splits; `MINIMAL` lowers latency but does not turn thinking off. Thinking is billed either way. |
+| `thinkingLevel` | `'MINIMAL' \| 'LOW' \| 'MEDIUM' \| 'HIGH'` | `thinkingConfig.thinkingLevel`, per model ([Models](#models)). `HIGH` helps dense layouts and layer splits; `MINIMAL` lowers latency but does not turn thinking off. Thinking is billed either way. |
 | `googleSearch` | `('web' \| 'image')[]` | [Grounding with Google Search](#grounding-with-google-search) |
 | `background`, `task`, `mask` | | Nano Banana 3 only: [Nano Banana 3](#nano-banana-3) |
 
@@ -272,7 +273,7 @@ const NB3 = 'gemini-nano-banana-3';
 // Transparent RGBA PNG. 'OPAQUE' forces a background; 'AUTO' (Google's default) decides from the prompt.
 await api.generateWithGemini({ model: NB3, prompt: 'A brass compass icon, crisp edges', background: 'TRANSPARENT' });
 
-// Upscale 1-14 images to 2K, 4K or 8K (default 2K): images only, no prompt, no aspectRatio. One output per input.
+// Upscale 1-14 images (default 2K). One output per input; rules below.
 await api.generateWithGemini({ model: NB3, task: 'UPSCALE', imageSize: '4K', inputImages: [small] });
 
 // Layered, editable SVG plus a flattened PNG preview (two image parts: image/svg+xml and image/png)
@@ -307,7 +308,7 @@ Two ways to keep editing an image across turns. Both are new in 4.0.
 | Resume later, from another process | no | yes, by interaction id |
 | Each turn sends | the whole history, images included (input tokens grow) | only the new turn |
 | API | `generateContent`, like `generateWithGemini` | Interactions, like Omni |
-| Returns | the `generateContent` response | `{ interactionId, images, text?, raw }` |
+| Returns | the `generateContent` response | `{ interactionId, model, status, images, text?, sources?, searchQueries?, searchSuggestions?, raw }` |
 | CLI | `--chat` | `--interactions`, `--image-previous <id>` (with `--chat`, each prompt continues the last) |
 
 **Chat** (`generateContent`):
@@ -320,7 +321,7 @@ const third = await chat.send({ prompt: 'Make it winter', thinkingLevel: 'HIGH' 
 chat.getHistory(); // every turn so far, as sent to Google
 ```
 
-`send` takes `generateWithGemini`'s parameters except `model` and `mode`, and validates them the same way. Settings apply to the turn they are sent with; nothing carries over. Each turn sends the whole conversation so far, images included, with the thought signatures Google requires, so later turns cost more input tokens. The history lives in the `GeminiImageChat` object: Google stores nothing, and a new process cannot resume it. A failed turn is not added. `SVG_LAYERING` is refused in a chat (Google: single turn only). To upscale in a chat, pass the images in `inputImages`; the SDK cannot send an empty turn.
+`send` takes `generateWithGemini`'s parameters except `model` and `mode`, and validates them the same way. Settings apply to the turn they are sent with; nothing carries over. A failed turn is not added. To upscale in a chat, pass the images in `inputImages` (the SDK cannot send an empty turn). A `mask` with no input image applies to the last image the chat produced.
 
 **Interactions** (resumable):
 
@@ -332,7 +333,9 @@ const scarf = await api.generateWithInteractions({ model: 'gemini-nano-banana-3'
 const big = await api.generateWithInteractions({ model: 'gemini-nano-banana-3', task: 'UPSCALE', imageSize: '4K', previousInteractionId: scarf.interactionId });
 ```
 
-`generateWithInteractions` takes `generateWithGemini`'s parameters (all of them, Nano Banana 3's included) plus `previousInteractionId`, `store`, `outputMimeType` and `timeoutMs`. `outputMimeType: 'image/png'` gives lossless output for opaque images too (layers, depth maps), which `generateContent` cannot request. `UPSCALE` with `previousInteractionId` needs no input image: Google upscales that interaction's image. Like Omni's `generate`, it is **never retried** (every attempt is a billed generation; the SDK's Interactions client would otherwise retry a 503 up to four times), it is bounded by `timeoutMs` (default `IMAGE_INTERACTION_TIMEOUT_MS`, 10 min), and an interaction that completes without an image throws with its `interactionId` and the model's text. **Grounding differs from `generateWithGemini`:** on 2026-12-13 Google returned the queries (`searchQueries`) and its Search Suggestions chip as HTML (`searchSuggestions`), but no source links, for a grounded image. When you need the source pages Google's terms ask you to link, use `generateWithGemini` (its `groundingMetadata.groundingChunks`). `sources` is filled only if Google sends citations. Continuing a `store: false` interaction is not something Google rejects for Omni (it silently starts over and bills); assume the same here. Background: spec 4.0 D36, D41.
+**No source links when grounded.** With `googleSearch`, Google returned the queries (`searchQueries`) and its Search Suggestions chip as HTML (`searchSuggestions`), but no source links (live, 2026-12-13). When you must link the source pages, as Google's terms require for displayed grounded output, use `generateWithGemini`.
+
+`generateWithInteractions` takes `generateWithGemini`'s parameters plus `previousInteractionId`, `store`, `outputMimeType` (`image/png` or `image/jpeg`; PNG gives lossless output for opaque images such as layers and depth maps) and `timeoutMs` (default `IMAGE_INTERACTION_TIMEOUT_MS`, 10 min). With `previousInteractionId`, `UPSCALE` needs no input image: it upscales that interaction's image (live). A `mask` is accepted without one too; that was seen live in a chat, not yet on this path. Billing behaves as for [Omni](#video-generation-omni): never retried, and a `store: false` id is not rejected later but gives no context. An interaction that completes without an image throws with its `interactionId`.
 
 ### Grounding with Google Search
 
@@ -344,13 +347,23 @@ const response = await api.generateWithGemini({
 const sources = response.candidates?.[0]?.groundingMetadata?.groundingChunks; // web pages and image results
 ```
 
-`'web'` grounds in Google Search text results; `'image'` (Image Search) also uses web images as visual context. Per model: [Models](#models). Google's terms when you display grounded output: link to each source's **containing page** (`groundingChunks[].web.uri`, or `groundingChunks[].image.sourceUri` for images), and if you show the source images, one click from each image must reach its page. Image Search cannot be used to search for people. Each search query is billed (5,000 free per month across Gemini 3 models, then $14 per 1,000, per Google's price list). The CLI prints the source pages and writes `groundingMetadata` to the metadata file.
+`'web'` grounds in Google Search text results; `'image'` (Image Search) also uses web images as visual context. Per model: [Models](#models). Google's terms when you display grounded output: link to each source's **containing page** (`groundingChunks[].web.uri`, or `groundingChunks[].image.sourceUri` for images), and if you show the source images, one click from each image must reach its page. Image Search cannot be used to search for people. Each search query is billed (5,000 free per month across Gemini 3 models, then $14 per 1,000, capped at 1,500 a day, per Google's price list). The CLI prints the source pages and writes `groundingMetadata` to the metadata file.
 
 ## Validation
 
 Both clients check parameters before any network call.
 
-- **Shape rules** apply to every model id, cataloged or not, and always throw: a prompt is present and not too long; each input image has data and a well-formed `image/…` MIME type; `aspectRatio` looks like `W:H`; `imageSize` looks like `512` / `2K` (uppercase K) or `<width>x<height>`, and a pixel size comes without `aspectRatio`; `background`, `task` and `thinkingLevel` are enum names; `googleSearch` is a non-empty list of names; a `mask` comes with an input image to apply it to; video understanding's `fps` is in (0, 24]; Omni `resolution`, `durationSeconds` (whole seconds), `task` and `delivery` are well-formed, each image or video has exactly one of `data` and `uri`; the 2.x video parameters `negativePrompt`, `personGeneration` and `seed` are rejected.
+- **Shape rules** apply to every model id, cataloged or not, and always throw. Each one:
+  - a prompt is present and not too long;
+  - each input image has data and a well-formed `image/…` MIME type;
+  - `aspectRatio` looks like `W:H`;
+  - `imageSize` looks like `512` / `2K` (uppercase K) or `<width>x<height>`, and a pixel size comes without `aspectRatio`;
+  - `background`, `task` and `thinkingLevel` are enum names;
+  - `googleSearch` is a non-empty list of names;
+  - a `mask` has an image to apply to (an input image, an earlier chat image, or `previousInteractionId`);
+  - `previousInteractionId` is non-empty;
+  - `outputMimeType` is `image/png` or `image/jpeg`, and not `image/jpeg` with `background: 'TRANSPARENT'`;
+  - video understanding's `fps` is in (0, 24], `mediaProcessing` is `STATIC` or `AGENTIC`, and `AGENTIC` comes without clipping or `fps`; Omni `resolution`, `durationSeconds` (whole seconds), `task` and `delivery` are well-formed, each image or video has exactly one of `data` and `uri`; the 2.x video parameters `negativePrompt`, `personGeneration` and `seed` are rejected.
 - **Capability rules** are about one cataloged model, from its constraint table or from behaviour seen live on it: the value is in the model's list, the input count is within its limit, an Omni duration is 3-15 s, Omni's `task` is not combined with `previousInteractionId`, Omni reference videos are within their count and not used to edit or extend, and the Nano Banana 3 task rules ([Nano Banana 3](#nano-banana-3)). The 10-second ceiling for first+last frame and extension is left to the API: Omni decides from the prompt which of those a request is.
 
 A violation throws `ValidationError` (an `Error`; `violations` lists every problem, each tagged `shape` or `capability`). Per-model knowledge comes from Google's docs and from observation, and both go stale, so capability rules can be downgraded:
@@ -411,7 +424,7 @@ const transition = await omni.generate({ prompt: 'Transition from the first fram
 
 Wall time observed live (3 s clips): 360p ≈ 14 s, 720p ≈ 20 s, 1080p ≈ 38 s, 4k ≈ 91 s; 4k at 15 s took 213 s. An extension returns the whole video (3 s + 10 s → 13 s).
 
-**One call, never retried.** `generate` is synchronous: it resolves when the video exists. It is never retried automatically, because every attempt is a billed generation — the SDK's Interactions client otherwise retries a 503 up to four times. An interaction that completes without a video (for example, refused by safety filters) throws with `interactionId` and whatever text the model returned.
+**One call, never retried.** `generate` is synchronous: it resolves when the video exists. It is never retried automatically, because every attempt is a billed generation. Without that, the SDK's Interactions client makes five attempts on a 503. An interaction that completes without a video (for example, refused by safety filters) throws with `interactionId` and whatever text the model returned.
 
 `getModelInfo(model?)` returns a cataloged model's constraints and throws for an uncataloged id.
 
@@ -436,7 +449,7 @@ Offsets accept `"90s"`, `"90"`, `"1m30s"`, `"1:30"`, `"1:15:30"`. Supported form
 | Param | Notes |
 |---|---|
 | `videoMetadata.fps` | Frames sampled per second, in (0, 24] (Google's default 1). Below 1 suits long, mostly static video (lectures); higher suits fast motion. Checked before the network. |
-| `mediaProcessing` | `'STATIC'` (Google's default: frames at a fixed rate, all in context; best under ~5 minutes) or `'AGENTIC'` (the model navigates the timeline and loads only what the prompt needs; for long videos, up to 88% fewer video tokens per Google). Google documents clipping and `fps` for static processing. With `AGENTIC` the response also holds `tool_call` / `tool_response` parts of type `MEDIA_PROCESSING`. |
+| `mediaProcessing` | `'STATIC'` (Google's default: frames at a fixed rate, all in context; best under ~5 minutes) or `'AGENTIC'` (the model navigates the timeline and loads only what the prompt needs; for long videos, up to 88% fewer video tokens per Google). Clipping and `fps` work only with `STATIC`: with `AGENTIC` they throw `ValidationError` before the network (Google refuses the pair, live 2026-12-13). With `AGENTIC` the response also holds `tool_call` / `tool_response` parts of type `MEDIA_PROCESSING`. |
 
 ## Errors
 
@@ -542,6 +555,9 @@ import {
   isKnownImageModel,
   isKnownOmniModel,
   isPixelImageSize,     // true for '<width>x<height>'
+  getVideoUnderstandingViolations, // fps / mediaProcessing rules, without a client
+  IMAGE_OUTPUT_MIME_TYPES,
+  VIDEO_MEDIA_PROCESSING,
   detectGeminiMode,
   // keys and helpers
   getGoogleGenAIApiKey,
@@ -595,7 +611,7 @@ google-genai <mode> --prompt "…" [options]
 | `-a, --aspect-ratio <ratio>` | Omit for the model's default framing |
 | `--image-size <size>` | `512`, `1K`, `2K`, `4K`, `8K`, or `<width>x<height>` — per model |
 | `--background`, `--task`, `--mask <path>` | Nano Banana 3: `TRANSPARENT`/`OPAQUE`/`AUTO`; `UPSCALE` (no `--prompt`) or `SVG_LAYERING`; a PNG mask for the first `--input-image` |
-| `--thinking-level <level>` | `MINIMAL`, `MEDIUM`, `HIGH` — per model |
+| `--thinking-level <level>` | `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, per model (`LOW`: 3 Pro only) |
 | `--search <type>` | `web` or `image`; repeat for both. Sources are printed and written to the metadata. |
 | `--chat` | The prompts become turns of one conversation; input images and the mask go with the first turn |
 | `--interactions`, `--image-previous <id>`, `--image-mime <type>` | Image mode through the Interactions API: each run prints an interaction id; `--image-previous` continues one (and implies `--interactions`); `--image-mime image/png` for lossless output |
@@ -636,7 +652,7 @@ datasets/google/
 └── video-analysis/
 ```
 
-Images take the extension of the bytes the model returned (JPEG from the current models for opaque images, so `.jpg`; PNG for transparent ones; `.svg` for `SVG_LAYERING`) and share their stem with the metadata file. When a response holds several images they are saved as `…_1.jpg`, `…_2.png`, in the order returned (for layers, Layer 0 first). An upscale run, which has no prompt, is named `…_upscale`. With `--search`, the metadata also holds `grounding` (Google's `groundingMetadata`); with `--chat`, `chat.turn`. Image metadata:
+Images take the extension of the bytes the model returned (JPEG from the current models for opaque images, so `.jpg`; PNG for transparent ones; `.svg` for `SVG_LAYERING`) and share their stem with the metadata file. When a response holds several images they are saved as `…_1.jpg`, `…_2.png`, in the order returned (for layers, Layer 0 first). An upscale run, which has no prompt, is named `…_upscale`. With `--search`, the metadata also holds `grounding` (Google's `groundingMetadata`); with `--chat`, `chat.turn`. Runs with `--interactions` add `interaction_id` and `previous_interaction_id`, and with `--search` they write `search` (`queries`, `suggestions`) in place of `grounding`. Image metadata:
 
 ```json
 {
@@ -678,12 +694,10 @@ See [Known limitations](#known-limitations) for what the URL checks do not cover
 
 - **The URL checks cover addresses, not proxies.** With `HTTPS_PROXY` set, the connection goes to the proxy and the target is resolved by the proxy, outside these checks. The IP ranges are a fixed list of special-purpose blocks; an internal network that uses public address space is not recognised as internal.
 - **Nano Banana 3 needs a paid-tier key.** What a free-tier key gets back has not been observed; expect an error from Google, not from this package.
-- **Image chats live in one process.** `startChat` keeps the history in memory and resends it every turn; it cannot be resumed elsewhere and grows in tokens per turn. For a conversation Google stores, use `generateWithInteractions` with `previousInteractionId`.
 - **Few timeouts on API calls.** Omni generation is bounded (`OMNI_TIMEOUTS.REQUEST`, 15 min, overridable per call) and so are image downloads (60 s) and the video-file delete (30 s). Image generation, video understanding and the Omni `uri` download (the SDK's `files.download`) use the SDK's defaults, which set none.
 - **Video understanding uses a fixed model**, `gemini-3.8-flash`, with no override. When Google shuts it down, calls either fail or are silently routed to another model, the pattern Google's deprecations page shows for its recent flash and Omni shutdowns. Routing changes answers, token use and cost with no error. `check:lifecycle` flags the announcement for the next release (a routed id still carries a shutdown date in Google's table), not for installed copies.
-- **Some Omni mistakes cost a generation instead of an error.** Continuing a `store: false` interaction silently makes a new video. Extending past 30 s in total fails only after about a minute of server time ("Request contains an invalid argument"). The client cannot check either one, because it does not know an earlier interaction's storage or length.
-- **An Omni call that times out may still have been billed.** The request is synchronous; if the client gives up, Google may finish the video anyway, and there is no operation to resume. Raise `timeoutMs` for 4k or 15 s rather than retrying.
-- **What has been exercised live.** 4.0: the battery in [docs/LIVE-BATTERY-2026-12-13.md](docs/LIVE-BATTERY-2026-12-13.md): Nano Banana 3's background, pixel sizes, upscale to 2K/8K, SVG, mask, layers, 8K and thinking; grounding on NB3 and 3 Pro; the chat and the Interactions path, CLI included; `AGENTIC` video; Omni reference videos. Before it, 53 unbilled probes settled the per-model rules. Not exercised: a free-tier key on Nano Banana 3, and image `store: false`. 3.0: the battery in [docs/LIVE-BATTERY-2026-11-08.md](docs/LIVE-BATTERY-2026-11-08.md) (through the built package; one key, US region). It covered the Nano Banana 2.1 grid; every Omni aspect ratio, resolution and duration; every mode, task and delivery; editing and extension, including uploaded videos; video understanding on `gemini-3.8-flash`; the error surface; and the CLI. Image models and video understanding from 2.0: [docs/LIVE-BATTERY-2026-09-23.md](docs/LIVE-BATTERY-2026-09-23.md). **Not** exercised live: other regions (Omni's EEA/CH/UK limits), a 429 or a safety refusal on Omni, the rate-limit and long-processing branches of upload polling, and Pro's thought parts.
+- **Some Omni mistakes cost a generation instead of an error** (beyond `store: false`, above): extending past 30 s in total fails only after about a minute of server time. The client cannot check it, because it does not know an earlier interaction's length.
+- **What has been exercised live.** 4.0: the [live battery](https://github.com/aself101/google-genai-api/blob/main/docs/LIVE-BATTERY-2026-12-13.md): Nano Banana 3's background, pixel sizes, upscale to 2K/8K, SVG, mask, layers, 8K and thinking; grounding on NB3 and 3 Pro; the chat and the Interactions path, CLI included; `AGENTIC` video; Omni reference videos. Before it, 53 unbilled probes settled the per-model rules. Not exercised: a free-tier key on Nano Banana 3, and image `store: false`. 3.0: the battery in [docs/LIVE-BATTERY-2026-11-08.md](docs/LIVE-BATTERY-2026-11-08.md) (through the built package; one key, US region). It covered the Nano Banana 2.1 grid; every Omni aspect ratio, resolution and duration; every mode, task and delivery; editing and extension, including uploaded videos; video understanding on `gemini-3.8-flash`; the error surface; and the CLI. Image models and video understanding from 2.0: [docs/LIVE-BATTERY-2026-09-23.md](docs/LIVE-BATTERY-2026-09-23.md). **Not** exercised live: other regions (Omni's EEA/CH/UK limits), a 429 or a safety refusal on Omni, the rate-limit and long-processing branches of upload polling, and Pro's thought parts.
 - **No total-size check on input images.** Validation checks the count; the Gemini API rejects requests over its inline size limit. Up to 14 input images were exercised live on Nano Banana 2.1 (3.0 battery); 4.0 has not exercised Nano Banana 3's.
 - **The constraint tables come from Google's docs and a set of live probes** (see the list above). `capabilityValidation: 'warn'` exists because the docs have been wrong. Omni's regional limits (uploaded-video editing in the EEA, CH, UK) are not modeled.
 - **A vendor field this package does not declare cannot be sent.** The SDK only serializes fields it knows; new ones arrive in a release.

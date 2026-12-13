@@ -345,7 +345,7 @@ export class GoogleGenAIAPI {
    * Never retried automatically: every attempt is a billed generation (the
    * SDK's Interactions client otherwise retries a 503). Bounded by `timeoutMs`.
    *
-   * @returns `{ interactionId, model, status, images, text?, raw }`
+   * @returns `{ interactionId, model, status, images, text?, sources?, searchQueries?, searchSuggestions?, raw }`
    * @throws ValidationError before any network call; Error (with
    *   `classification`, `surface: 'image'`, and `interactionId` when the
    *   interaction failed or produced no image) otherwise
@@ -414,7 +414,8 @@ export class GoogleGenAIAPI {
     const chat = this.client.chats.create({ model });
     return new GeminiImageChat(
       model,
-      (params) => this._sendChatTurn(chat, model, params, chat.getHistory().some((c) => c.role === 'model')),
+      // An earlier model turn WITH an image: what a mask or an upscale can apply to.
+      (params) => this._sendChatTurn(chat, model, params, chat.getHistory().some((c) => c.role === 'model' && (c.parts ?? []).some((p) => p.inlineData && !p.thought))),
       () => chat.getHistory()
     );
   }

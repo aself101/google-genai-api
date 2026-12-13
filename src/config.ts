@@ -31,6 +31,7 @@ import type {
   ImageTask,
   ImageThinkingLevel,
   SearchType,
+  VideoMediaProcessing,
   InlineData,
   ModelConstraint,
   ModelConstraints,
@@ -166,7 +167,13 @@ export const IMAGE_SIZES: ImageSize[] = ['512', '1K', '2K', '4K', '8K'];
  */
 export const IMAGE_INTERACTION_TIMEOUT_MS = 600000;
 
-/** imageConfig.background values (Nano Banana 3). *//** imageConfig.background values (Nano Banana 3). */
+/** `outputMimeType` values (Interactions `response_format.mime_type`). */
+export const IMAGE_OUTPUT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg'];
+
+/** Video understanding `mediaProcessing` values. */
+export const VIDEO_MEDIA_PROCESSING: readonly VideoMediaProcessing[] = ['STATIC', 'AGENTIC'];
+
+/** imageConfig.background values (Nano Banana 3). */
 export const IMAGE_BACKGROUNDS: ImageBackground[] = ['AUTO', 'TRANSPARENT', 'OPAQUE'];
 
 /** imageConfig.task values (Nano Banana 3). */
@@ -454,8 +461,11 @@ export function getVideoUnderstandingViolations(params: { videoMetadata?: { fps?
     violations.push({ kind: 'shape', param: 'videoMetadata.fps', value: fps, message: `fps must be a number in (0, 24]. Got: ${String(fps)}` });
   }
   const mp = params.mediaProcessing;
-  if (mp !== undefined && (typeof mp !== 'string' || !ENUM_SHAPE.test(mp))) {
-    violations.push({ kind: 'shape', param: 'mediaProcessing', value: mp, message: `Invalid mediaProcessing '${String(mp)}': expected a name such as 'STATIC' or 'AGENTIC'` });
+  // A closed list, like Omni's `delivery` (3.0): the video client has no
+  // per-model table, and a typo would otherwise cost an upload before Google
+  // refuses it (consumer-validate run #3).
+  if (mp !== undefined && (typeof mp !== 'string' || !VIDEO_MEDIA_PROCESSING.includes(mp.toUpperCase() as VideoMediaProcessing))) {
+    violations.push({ kind: 'shape', param: 'mediaProcessing', value: mp, message: `Invalid mediaProcessing '${String(mp)}': must be one of ${VIDEO_MEDIA_PROCESSING.join(', ')}` });
   }
   // Google: "[start_offset, end_offset, fps] are only supported when
   // media_processing is set to STATIC" (live battery 2026-12-13, B21).
@@ -551,8 +561,10 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   if (params.previousInteractionId !== undefined && (typeof params.previousInteractionId !== 'string' || params.previousInteractionId === '')) {
     shape('previousInteractionId', params.previousInteractionId, 'previousInteractionId must be a non-empty string');
   }
-  if (params.outputMimeType !== undefined && (typeof params.outputMimeType !== 'string' || !IMAGE_MIME_SHAPE.test(params.outputMimeType))) {
-    shape('outputMimeType', params.outputMimeType, `Invalid outputMimeType '${String(params.outputMimeType)}': expected e.g. 'image/png'`);
+  // Google's response_format table lists two output types; a closed list, like
+  // Omni's `delivery` (consumer-validate run #3: image/gif reached the API).
+  if (params.outputMimeType !== undefined && (typeof params.outputMimeType !== 'string' || !IMAGE_OUTPUT_MIME_TYPES.includes(params.outputMimeType))) {
+    shape('outputMimeType', params.outputMimeType, `Invalid outputMimeType '${String(params.outputMimeType)}': must be one of ${IMAGE_OUTPUT_MIME_TYPES.join(', ')}`);
   }
   if (upper(params.background) === 'TRANSPARENT' && params.outputMimeType === 'image/jpeg') {
     // Google: TRANSPARENT with image/jpeg returns 400 INVALID_ARGUMENT, for any

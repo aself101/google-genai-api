@@ -285,6 +285,8 @@ export class GoogleGenAIVideoAPI {
    *
    * @param params - Generation parameters
    * @returns Generation response with analysis text
+   * @throws ValidationError before any network call: `fps` outside (0, 24],
+   *   an unknown `mediaProcessing`, or `AGENTIC` with clipping or `fps`
    * @throws Error if generation fails
    *
    * @example

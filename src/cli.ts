@@ -954,14 +954,23 @@ async function main(): Promise<void> {
       logger.info(`Loading input image: ${imagePath}`);
       inputImages.push(await imageToInlineData(imagePath));
     }
-    const mask = options.mask ? await imageToInlineData(options.mask) : undefined;
+    let mask: InlineData | undefined;
+    if (options.mask) {
+      try {
+        mask = await imageToInlineData(options.mask);
+      } catch (error) {
+        throw new Error(`--mask ${options.mask}: ${errorMessage(error)} (the mask must be a PNG)`);
+      }
+    }
     // --interactions / --image-previous: the Interactions API, where Google keeps
     // the conversation. With --chat, each prompt continues the previous one's id.
     const useInteractions = Boolean(options.interactions) || options.imagePrevious !== undefined;
     // SVG_LAYERING is single-turn: refuse a conversation before turn 1 is billed
     // (the client only sees it on turn 2, when the previous id is set).
-    if (options.chat && prompts.length > 1 && options.task?.toUpperCase() === 'SVG_LAYERING') {
-      throw new Error("--task SVG_LAYERING is single-turn only; it cannot be used with --chat and several prompts");
+    // One rule on every path (consumer-validate run #3): SVG_LAYERING is single
+    // turn, so not in a conversation (--chat) and not continuing one (--image-previous).
+    if ((options.chat || imagePreviousGiven) && options.task?.toUpperCase() === 'SVG_LAYERING') {
+      throw new Error('--task SVG_LAYERING is single-turn only; it cannot be used with --chat or --image-previous');
     }
     const chat: GeminiImageChat | undefined = options.chat && !useInteractions ? api.startChat({ model }) : undefined;
     let previousId: string | undefined = options.imagePrevious;
@@ -1133,7 +1142,8 @@ async function main(): Promise<void> {
           `their files are in ${options.outputDir || DEFAULT_OUTPUT_DIR}. Prompt ${completedPrompts + 1} failed.\n`
       );
     }
-    logger.error(error instanceof Error && error.stack ? error.stack : errorMessage(error));
+    // The message is printed above; the stack only helps when debugging.
+    logger.debug(error instanceof Error && error.stack ? error.stack : errorMessage(error));
     process.exit(1);
   }
 }

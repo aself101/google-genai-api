@@ -256,8 +256,9 @@ export interface ImageInteractionParams extends Omit<GeminiGenerateParams, 'mode
    */
   previousInteractionId?: string;
   /**
-   * `false` asks Google not to store the interaction: its id can then not be
-   * continued. Default: not sent (Google stores it).
+   * `false` asks Google not to store the interaction. Its id then gives no
+   * context to a later call, but Google does not reject that call: on Omni it
+   * silently starts over and bills (live 2026-11-08). Default: not sent (Google stores it).
    */
   store?: boolean;
   /**
@@ -324,7 +325,8 @@ export interface VideoGenerateParams {
    * default): frames at a fixed rate, all in context; best for short clips.
    * `AGENTIC`: the model navigates the timeline and loads only what the prompt
    * needs; best for long videos, up to 88% fewer tokens (Google). Clipping and
-   * `fps` are documented for `STATIC`.
+   * `fps` work only with `STATIC`: with `AGENTIC` they throw `ValidationError`
+   * before the network (Google refuses the pair, live 2026-12-13).
    */
   mediaProcessing?: VideoMediaProcessing | (string & {});
 }
@@ -589,7 +591,7 @@ export interface ModelValidationParams {
   mask?: InlineData;
   /** Set by `GeminiImageChat`: the request is a turn of a chat */
   chat?: boolean;
-  /** Set by `GeminiImageChat`: an earlier turn of this chat holds a model reply */
+  /** Set by `GeminiImageChat`: an earlier model turn of this chat holds an image */
   hasPreviousTurn?: boolean;
   /** Interactions only: the interaction this request continues */
   previousInteractionId?: string;
