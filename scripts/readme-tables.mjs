@@ -26,20 +26,23 @@ const yesNo = (b) => (b ? 'yes' : '—');
 /** @param {typeof import('../src/config.ts')} config */
 export function renderTables(config) {
   const { MODELS, DEFAULT_IMAGE_MODEL, MODEL_CONSTRAINTS, OMNI_MODELS, OMNI_MODEL_CONSTRAINTS, IMAGE_SIZES, ASPECT_RATIOS } = config;
-  const imageIds = [MODELS.GEMINI_NANO_BANANA_2_1, MODELS.GEMINI_3_1_FLASH, MODELS.GEMINI_3_1_FLASH_LITE, MODELS.GEMINI_3_PRO];
+  const imageIds = [MODELS.GEMINI_NANO_BANANA_3, MODELS.GEMINI_NANO_BANANA_2_1, MODELS.GEMINI_3_1_FLASH, MODELS.GEMINI_3_1_FLASH_LITE, MODELS.GEMINI_3_PRO];
 
   const image = [
-    '| Model | Aspect ratios | `imageSize` | Input images |',
-    '|---|---|---|---|',
+    '| Model | Aspect ratios | `imageSize` | Input images | `thinkingLevel` | `googleSearch` | `background`, `task`, `mask` |',
+    '|---|---|---|---|---|---|---|',
     ...imageIds.map((id) => {
       const c = MODEL_CONSTRAINTS[id];
       const name = id === DEFAULT_IMAGE_MODEL ? `${code(id)} (default)` : code(id);
       const ratios = c.aspectRatios.length === ASPECT_RATIOS.length ? `all ${c.aspectRatios.length}` : list(c.aspectRatios);
-      const sizes = c.imageSizes ? list(c.imageSizes) : 'not accepted';
-      return `| ${name} | ${ratios} | ${sizes} | up to ${c.inputImagesMax} |`;
+      const sizes = c.imageSizes ? list(c.imageSizes) + (c.customImageSize ? ", or `'<width>x<height>'`" : '') : 'not accepted';
+      const thinking = c.thinkingLevels ? list(c.thinkingLevels) : '—';
+      const search = c.searchTypes?.length ? list(c.searchTypes) : '—';
+      const extras = [c.backgrounds && 'background', c.tasks && `task (${list(c.tasks)})`, c.maskEditing && 'mask'].filter(Boolean);
+      return `| ${name} | ${ratios} | ${sizes} | up to ${c.inputImagesMax} | ${thinking} | ${search} | ${extras.length ? extras.join('; ') : '—'} |`;
     }),
     '',
-    `All aspect ratios: ${list(ASPECT_RATIOS)}. All sizes: ${list(IMAGE_SIZES)} (uppercase K).`,
+    `All aspect ratios: ${list(ASPECT_RATIOS)}. All size tiers: ${list(IMAGE_SIZES)} (uppercase K). Upscaling (Nano Banana 3) takes ${list(MODEL_CONSTRAINTS[MODELS.GEMINI_NANO_BANANA_3].upscaleImageSizes)}.`,
   ].join('\n');
 
   const omni = [

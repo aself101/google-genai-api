@@ -26,7 +26,11 @@ import type {
   GeminiImageModel,
   GeminiMode,
   GeminiModes,
+  ImageBackground,
   ImageSize,
+  ImageTask,
+  ImageThinkingLevel,
+  SearchType,
   InlineData,
   ModelConstraint,
   ModelConstraints,
@@ -75,6 +79,7 @@ export const API_VERSION = 'v1beta';
  * id and sent without capability validation (spec D3).
  */
 export const MODELS: Models = {
+  GEMINI_NANO_BANANA_3: 'gemini-nano-banana-3',
   GEMINI_NANO_BANANA_2_1: 'gemini-nano-banana-2.1',
   GEMINI_3_1_FLASH: 'gemini-3.1-flash-image',
   GEMINI_3_1_FLASH_LITE: 'gemini-3.1-flash-lite-image',
@@ -87,8 +92,9 @@ export const MODELS: Models = {
 
 /**
  * Image model used when a caller does not pass one (spec D4). Nano Banana 2.1
- * since 3.0 — Google recommends it for all new projects in place of
- * gemini-3.1-flash-image (spec 3.0 D20).
+ * since 3.0 (spec 3.0 D20). It stays the default in 4.0 although Nano Banana 3
+ * exists: Nano Banana 3 is paid-tier only, and a default that fails on a
+ * free-tier key is worse than one that works everywhere (Alex, spec 4.0 D33).
  */
 export const DEFAULT_IMAGE_MODEL: GeminiImageModel = 'gemini-nano-banana-2.1';
 
@@ -146,10 +152,24 @@ const STANDARD_ASPECT_RATIOS: AspectRatio[] = [
 export const ASPECT_RATIOS: AspectRatio[] = [...STANDARD_ASPECT_RATIOS, '1:4', '4:1', '1:8', '8:1'];
 
 /**
- * imageConfig.imageSize values across cataloged models; per-model lists are in
- * MODEL_CONSTRAINTS. '512' and '2K' verified live on 3.1 Flash, 2026-09-22.
+ * imageConfig.imageSize tiers across cataloged models; per-model lists are in
+ * MODEL_CONSTRAINTS. '512' and '2K' verified live on 3.1 Flash, 2026-09-22;
+ * '8K' is Nano Banana 3's ("Supported values are: 1K, 2K, 4K, 8K, or
+ * '<width>x<height>'", live 2026-12-13). Pixel sizes are not listed here.
  */
-export const IMAGE_SIZES: ImageSize[] = ['512', '1K', '2K', '4K'];
+export const IMAGE_SIZES: ImageSize[] = ['512', '1K', '2K', '4K', '8K'];
+
+/** imageConfig.background values (Nano Banana 3). */
+export const IMAGE_BACKGROUNDS: ImageBackground[] = ['AUTO', 'TRANSPARENT', 'OPAQUE'];
+
+/** imageConfig.task values (Nano Banana 3). */
+export const IMAGE_TASKS: ImageTask[] = ['UPSCALE', 'SVG_LAYERING'];
+
+/** thinkingConfig.thinkingLevel values across cataloged image models; per model in MODEL_CONSTRAINTS. */
+export const IMAGE_THINKING_LEVELS: ImageThinkingLevel[] = ['MINIMAL', 'MEDIUM', 'HIGH'];
+
+/** Google Search grounding types (`googleSearch`). */
+export const SEARCH_TYPES: SearchType[] = ['web', 'image'];
 
 /**
  * Input-image MIME types this package accepts (the 1.x set; imageToInlineData
@@ -173,6 +193,37 @@ export const GEMINI_MODES: GeminiModes = {
  * Model parameter constraints
  */
 export const MODEL_CONSTRAINTS: ModelConstraints = {
+  // Released 2026-12-08, paid tier only (model page). Live 2026-12-13 (requests
+  // the API refused before generating, so unbilled): 512 refused; 8K and
+  // '<width>x<height>' listed as accepted; thinking LOW refused; background,
+  // UPSCALE, SVG_LAYERING and pixel sizes refused on every other cataloged
+  // model. Upscale takes 1-14 images and 2K/4K/8K (live). Inputs and search
+  // types from the image-generation guide.
+  'gemini-nano-banana-3': {
+    aspectRatios: ASPECT_RATIOS,
+    imageSizes: ['1K', '2K', '4K', '8K'],
+    upscaleImageSizes: ['2K', '4K', '8K'],
+    customImageSize: true,
+    promptMaxLength: 10000,
+    inputImagesMax: 14,
+    supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
+    backgrounds: IMAGE_BACKGROUNDS,
+    tasks: IMAGE_TASKS,
+    thinkingLevels: ['MINIMAL', 'MEDIUM', 'HIGH'],
+    searchTypes: ['web', 'image'],
+    maskEditing: true,
+    features: {
+      textToImage: true,
+      imageToImage: true,
+      semanticMasking: true,
+      naturalLanguageEditing: true,
+      maskEditing: true,
+      transparency: true,
+      upscaling: true,
+      svgLayering: true,
+    },
+    responseFormat: 'parts',
+  },
   // Same family as 3.1 Flash Image: all 14 ratios, up to 14 inputs (10 object +
   // 4 character). No 512 tier ("not supported on Gemini Nano Banana 2.1",
   // image-generation guide, 2026-11-08).
@@ -182,6 +233,8 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
     promptMaxLength: 10000,
     inputImagesMax: 14,
     supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
+    thinkingLevels: ['MINIMAL', 'MEDIUM', 'HIGH'], // guide's thinking table
+    searchTypes: ['web', 'image'], // guide: Image Search on NB3, NB2.1, 3.1 Flash
     features: {
       textToImage: true,
       imageToImage: true,
@@ -196,6 +249,8 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
     promptMaxLength: 10000,
     inputImagesMax: 14, // 10 object + 4 character references (vendor docs); 3 verified live
     supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
+    thinkingLevels: ['MINIMAL', 'HIGH'], // MEDIUM refused live 2026-12-13
+    searchTypes: ['web', 'image'],
     features: {
       textToImage: true,
       imageToImage: true,
@@ -213,6 +268,8 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
     promptMaxLength: 10000,
     inputImagesMax: 14,
     supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
+    thinkingLevels: ['MINIMAL', 'HIGH'], // model page: "Supported (minimal and high)"
+    // No search grounding: the model page marks it not supported.
     features: {
       textToImage: true,
       imageToImage: true,
@@ -227,6 +284,10 @@ export const MODEL_CONSTRAINTS: ModelConstraints = {
     promptMaxLength: 10000,
     inputImagesMax: 14, // 6 object + 5 character references (vendor docs)
     supportedModes: Object.values(GEMINI_MODES) as GeminiMode[],
+    // Thinking is always on, but the guide's thinking-level table omits this
+    // model, so no level is accepted. Web search only: Image Search is listed
+    // for NB3, NB2.1 and 3.1 Flash.
+    searchTypes: ['web'],
     features: {
       textToImage: true,
       imageToImage: true,
@@ -338,6 +399,7 @@ export function redactApiKey(apiKey: string): string {
 }
 
 const IMAGE_MODEL_IDS: readonly string[] = [
+  MODELS.GEMINI_NANO_BANANA_3,
   MODELS.GEMINI_NANO_BANANA_2_1,
   MODELS.GEMINI_3_1_FLASH,
   MODELS.GEMINI_3_1_FLASH_LITE,
@@ -357,8 +419,19 @@ export function isKnownOmniModel(id: string): id is OmniModel {
 // Shape patterns are deliberately open (spec D3): a ratio or size a future
 // model introduces passes shape and reaches the vendor.
 const ASPECT_RATIO_SHAPE = /^\d+:\d+$/;
-const IMAGE_SIZE_SHAPE = /^\d+K?$/;
+const IMAGE_SIZE_TIER_SHAPE = /^\d+K?$/;
+// '<width>x<height>' (Nano Banana 3; the SDK documents it for imageSize generally).
+const IMAGE_SIZE_PIXELS_SHAPE = /^\d+x\d+$/;
 const IMAGE_MIME_SHAPE = /^image\/[a-z0-9.+-]+$/;
+// background, task and thinkingLevel are Google enum names. Any case is
+// accepted and sent uppercase; a value Google adds later passes shape.
+const ENUM_SHAPE = /^[A-Za-z][A-Za-z_]*$/;
+const SEARCH_TYPE_SHAPE = /^[a-z]+$/;
+
+/** True for an `imageSize` of the form `'<width>x<height>'`. */
+export function isPixelImageSize(size: unknown): boolean {
+  return typeof size === 'string' && IMAGE_SIZE_PIXELS_SHAPE.test(size);
+}
 
 /**
  * Check image-generation parameters against the shape rules and, for a known
@@ -376,72 +449,153 @@ export function getModelViolations(model: string, params: ModelValidationParams)
   const constraints = Object.prototype.hasOwnProperty.call(MODEL_CONSTRAINTS, model)
     ? (MODEL_CONSTRAINTS[model] as ModelConstraint)
     : undefined;
+  const shape = (param: string, value: unknown, message: string): void => {
+    violations.push({ kind: 'shape', param, value, message });
+  };
+  const cap = (param: string, value: unknown, message: string, allowed?: readonly unknown[]): void => {
+    violations.push({ kind: 'capability', param, value, message, ...(allowed && { allowed }) });
+  };
+  const upper = (v: unknown): string | undefined => (typeof v === 'string' ? v.toUpperCase() : undefined);
+  const task = upper(params.task);
+  const upscale = task === 'UPSCALE';
 
   // ---- shape: every id ----
-  if (!params.prompt || typeof params.prompt !== 'string') {
-    violations.push({ kind: 'shape', param: 'prompt', value: params.prompt, message: 'Prompt is required and must be a string' });
+  if (params.prompt === undefined && upscale) {
+    // Upscaling takes images only; a prompt is the one thing it refuses.
+  } else if (!params.prompt || typeof params.prompt !== 'string') {
+    shape('prompt', params.prompt, 'Prompt is required and must be a string');
   } else {
     const max = constraints?.promptMaxLength ?? PROMPT_MAX_LENGTH;
     if (params.prompt.length > max) {
-      violations.push({ kind: 'shape', param: 'prompt', value: params.prompt.length, message: `Prompt exceeds maximum length of ${max} characters` });
+      shape('prompt', params.prompt.length, `Prompt exceeds maximum length of ${max} characters`);
     }
   }
   if (params.aspectRatio !== undefined && !ASPECT_RATIO_SHAPE.test(String(params.aspectRatio))) {
-    violations.push({ kind: 'shape', param: 'aspectRatio', value: params.aspectRatio, message: `Invalid aspect ratio '${params.aspectRatio}': expected W:H, e.g. '16:9'` });
+    shape('aspectRatio', params.aspectRatio, `Invalid aspect ratio '${params.aspectRatio}': expected W:H, e.g. '16:9'`);
   }
-  if (params.imageSize !== undefined && !IMAGE_SIZE_SHAPE.test(String(params.imageSize))) {
-    violations.push({ kind: 'shape', param: 'imageSize', value: params.imageSize, message: `Invalid imageSize '${params.imageSize}': expected e.g. '512', '1K', '2K', '4K' (uppercase K)` });
+  const sizeIsTier = params.imageSize !== undefined && IMAGE_SIZE_TIER_SHAPE.test(String(params.imageSize));
+  const sizeIsPixels = isPixelImageSize(params.imageSize);
+  if (params.imageSize !== undefined && !sizeIsTier && !sizeIsPixels) {
+    shape('imageSize', params.imageSize, `Invalid imageSize '${params.imageSize}': expected e.g. '512', '1K', '2K', '4K', '8K' (uppercase K) or '<width>x<height>'`);
   }
-  (params.inputImages ?? []).forEach((image, i) => {
+  if (sizeIsPixels && params.aspectRatio !== undefined) {
+    // Google: "aspect_ratio cannot be specified when image_size is set to custom
+    // pixel dimensions" (live 2026-12-13; also in the SDK's ImageConfig docs).
+    shape('aspectRatio', params.aspectRatio, `aspectRatio cannot be combined with a pixel imageSize ('${params.imageSize}'); the size sets the shape`);
+  }
+  const checkImage = (param: string, image: InlineData | undefined, label: string): void => {
     if (!image || typeof image.mimeType !== 'string' || !IMAGE_MIME_SHAPE.test(image.mimeType)) {
-      violations.push({ kind: 'shape', param: `inputImages[${i}].mimeType`, value: image?.mimeType, message: `Input image ${i + 1} has an invalid mimeType '${image?.mimeType}'` });
+      shape(`${param}.mimeType`, image?.mimeType, `${label} has an invalid mimeType '${image?.mimeType}'`);
     }
     if (!image || typeof image.data !== 'string' || image.data.length === 0) {
-      violations.push({ kind: 'shape', param: `inputImages[${i}].data`, value: undefined, message: `Input image ${i + 1} has no data` });
+      shape(`${param}.data`, undefined, `${label} has no data`);
     }
-  });
+  };
+  (params.inputImages ?? []).forEach((image, i) => checkImage(`inputImages[${i}]`, image, `Input image ${i + 1}`));
+  for (const key of ['background', 'task', 'thinkingLevel'] as const) {
+    const value = params[key];
+    if (value !== undefined && (typeof value !== 'string' || !ENUM_SHAPE.test(value))) {
+      shape(key, value, `Invalid ${key} '${String(value)}': expected a name such as ${key === 'background' ? "'TRANSPARENT'" : key === 'task' ? "'UPSCALE'" : "'HIGH'"}`);
+    }
+  }
+  if (params.googleSearch !== undefined) {
+    if (!Array.isArray(params.googleSearch) || params.googleSearch.length === 0) {
+      shape('googleSearch', params.googleSearch, "googleSearch must be a non-empty array, e.g. ['web'] or ['web', 'image']");
+    } else {
+      params.googleSearch.forEach((t, i) => {
+        if (typeof t !== 'string' || !SEARCH_TYPE_SHAPE.test(t)) {
+          shape(`googleSearch[${i}]`, t, `Invalid search type '${String(t)}': expected 'web' or 'image'`);
+        }
+      });
+    }
+  }
+  if (params.mask !== undefined) {
+    checkImage('mask', params.mask, 'The mask');
+    if ((params.inputImages ?? []).length === 0) {
+      shape('mask', undefined, 'A mask needs an image to edit: pass it as the first entry of inputImages');
+    }
+  }
 
   if (!constraints) return violations;
 
   // ---- capability: known ids only ----
   if (params.aspectRatio !== undefined && constraints.aspectRatios && ASPECT_RATIO_SHAPE.test(String(params.aspectRatio))
       && !constraints.aspectRatios.includes(params.aspectRatio as AspectRatio)) {
-    violations.push({
-      kind: 'capability', param: 'aspectRatio', value: params.aspectRatio, allowed: constraints.aspectRatios,
-      message: `Invalid aspect ratio '${params.aspectRatio}'. Must be one of: ${constraints.aspectRatios.join(', ')}`,
-    });
+    cap('aspectRatio', params.aspectRatio, `Invalid aspect ratio '${params.aspectRatio}'. Must be one of: ${constraints.aspectRatios.join(', ')}`, constraints.aspectRatios);
   }
-  if (params.imageSize !== undefined && IMAGE_SIZE_SHAPE.test(String(params.imageSize))) {
-    if (!constraints.imageSizes) {
-      violations.push({ kind: 'capability', param: 'imageSize', value: params.imageSize, message: `${model} does not accept imageSize` });
-    } else if (!constraints.imageSizes.includes(params.imageSize)) {
-      violations.push({
-        kind: 'capability', param: 'imageSize', value: params.imageSize, allowed: constraints.imageSizes,
-        message: `Invalid imageSize '${params.imageSize}' for ${model}. Must be one of: ${constraints.imageSizes.join(', ')}`,
-      });
+  if (sizeIsPixels && !constraints.customImageSize) {
+    const tiers = constraints.imageSizes ?? [];
+    cap('imageSize', params.imageSize, `${model} does not accept pixel sizes ('${params.imageSize}'). Use one of: ${tiers.join(', ')}`, tiers);
+  } else if (sizeIsTier) {
+    const sizes = upscale && constraints.upscaleImageSizes ? constraints.upscaleImageSizes : constraints.imageSizes;
+    if (!sizes) {
+      cap('imageSize', params.imageSize, `${model} does not accept imageSize`);
+    } else if (!sizes.includes(params.imageSize as ImageSize)) {
+      cap('imageSize', params.imageSize, `Invalid imageSize '${params.imageSize}' for ${model}${upscale ? ' upscaling' : ''}. Must be one of: ${sizes.join(', ')}`, sizes);
     }
   }
   const inputs = params.inputImages ?? [];
   if (constraints.inputImagesMax !== undefined && inputs.length > constraints.inputImagesMax) {
-    violations.push({
-      kind: 'capability', param: 'inputImages', value: inputs.length,
-      message: `${model} accepts at most ${constraints.inputImagesMax} input image${constraints.inputImagesMax === 1 ? '' : 's'}; got ${inputs.length}`,
-    });
+    cap('inputImages', inputs.length, `${model} accepts at most ${constraints.inputImagesMax} input image${constraints.inputImagesMax === 1 ? '' : 's'}; got ${inputs.length}`);
   }
   inputs.forEach((image, i) => {
     if (image && typeof image.mimeType === 'string' && IMAGE_MIME_SHAPE.test(image.mimeType)
         && !SUPPORTED_IMAGE_MIME_TYPES.includes(image.mimeType)) {
-      violations.push({
-        kind: 'capability', param: `inputImages[${i}].mimeType`, value: image.mimeType, allowed: SUPPORTED_IMAGE_MIME_TYPES,
-        message: `Input image ${i + 1} type '${image.mimeType}' is not supported. Must be one of: ${SUPPORTED_IMAGE_MIME_TYPES.join(', ')}`,
-      });
+      cap(`inputImages[${i}].mimeType`, image.mimeType, `Input image ${i + 1} type '${image.mimeType}' is not supported. Must be one of: ${SUPPORTED_IMAGE_MIME_TYPES.join(', ')}`, SUPPORTED_IMAGE_MIME_TYPES);
     }
   });
   if (isKnownImageModel(model) && params.numberOfImages !== undefined && params.numberOfImages !== 1) {
-    violations.push({
-      kind: 'capability', param: 'numberOfImages', value: params.numberOfImages, allowed: [1],
-      message: 'Gemini generates one image per request; call again for more.',
-    });
+    cap('numberOfImages', params.numberOfImages, 'Gemini generates one image per request; call again for more.', [1]);
+  }
+
+  // One rule for the three enum parameters: absent from the row = not accepted.
+  const enumCheck = (param: 'background' | 'task' | 'thinkingLevel', allowed: readonly string[] | undefined): void => {
+    const value = upper(params[param]);
+    if (value === undefined || !ENUM_SHAPE.test(value)) return;
+    if (!allowed) {
+      cap(param, params[param], `${model} does not accept ${param}${param === 'thinkingLevel' ? ' (Google documents no level for it)' : ''}`);
+    } else if (!allowed.includes(value)) {
+      cap(param, params[param], `Invalid ${param} '${params[param]}' for ${model}. Must be one of: ${allowed.join(', ')}`, allowed);
+    }
+  };
+  enumCheck('background', constraints.backgrounds);
+  enumCheck('task', constraints.tasks);
+  enumCheck('thinkingLevel', constraints.thinkingLevels);
+
+  if (Array.isArray(params.googleSearch)) {
+    for (const t of params.googleSearch) {
+      if (typeof t !== 'string' || !SEARCH_TYPE_SHAPE.test(t)) continue;
+      if (!constraints.searchTypes?.includes(t as SearchType)) {
+        const allowed = constraints.searchTypes ?? [];
+        cap('googleSearch', t, allowed.length === 0
+          ? `${model} does not support Grounding with Google Search`
+          : `${model} does not support '${t}' search grounding. Supported: ${allowed.join(', ')}`, allowed);
+      }
+    }
+  }
+  if (params.mask !== undefined) {
+    if (!constraints.maskEditing) {
+      cap('mask', 'mask', `${model} does not support mask editing (Nano Banana 3 does). Describe the region in the prompt instead`);
+    } else if (params.mask?.mimeType !== 'image/png') {
+      // Google: the MASK must be image/png; JPEG returns 400 (image-generation guide).
+      cap('mask.mimeType', params.mask?.mimeType, 'The mask must be a PNG (image/png): JPEG compression breaks the black/white boundary', ['image/png']);
+    }
+  }
+
+  // Rules of the tasks themselves (live 2026-12-13 and the image-generation guide).
+  if (task && constraints.tasks?.includes(task as ImageTask)) {
+    if (upscale) {
+      if (params.prompt !== undefined) cap('prompt', '(text)', "Upscaling takes images only; Google rejects a prompt with task 'UPSCALE'. Omit prompt");
+      if (params.aspectRatio !== undefined) cap('aspectRatio', params.aspectRatio, 'Upscaling keeps each input image\'s aspect ratio; Google rejects aspectRatio with it');
+      if (inputs.length === 0) cap('inputImages', 0, 'Upscaling needs 1-14 input images');
+      if (params.mask !== undefined) cap('mask', 'mask', 'A mask cannot be combined with upscaling');
+    }
+    if (params.googleSearch !== undefined) {
+      cap('googleSearch', params.googleSearch, `Search tools are not supported with task '${task}'`);
+    }
+    if (task === 'SVG_LAYERING' && params.chat) {
+      cap('task', params.task, "task 'SVG_LAYERING' is single-turn only; Google does not support it in a chat");
+    }
   }
   return violations;
 }

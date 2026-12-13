@@ -51,7 +51,7 @@ describe('Configuration Constants', () => {
 
     it('does not keep keys for models with an announced shutdown', () => {
       expect(Object.keys(MODELS).sort()).toEqual(
-        ['GEMINI_NANO_BANANA_2_1', 'GEMINI_3_1_FLASH', 'GEMINI_3_1_FLASH_LITE', 'GEMINI_3_PRO', 'GEMINI_VIDEO'].sort()
+        ['GEMINI_NANO_BANANA_3', 'GEMINI_NANO_BANANA_2_1', 'GEMINI_3_1_FLASH', 'GEMINI_3_1_FLASH_LITE', 'GEMINI_3_PRO', 'GEMINI_VIDEO'].sort()
       );
       expect(Object.values(MODELS)).not.toContain('gemini-2.5-flash-image');
       expect(Object.values(MODELS)).not.toContain('gemini-3-pro-image-preview');
@@ -73,7 +73,7 @@ describe('Configuration Constants', () => {
     });
 
     it('lists image sizes and supported input MIME types', () => {
-      expect(IMAGE_SIZES).toEqual(['512', '1K', '2K', '4K']);
+      expect(IMAGE_SIZES).toEqual(['512', '1K', '2K', '4K', '8K']);
       expect(SUPPORTED_IMAGE_MIME_TYPES).toEqual(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
     });
   });
@@ -315,6 +315,97 @@ describe('Validation Functions', () => {
 
     it('shape patterns are open: an unseen ratio or size passes shape', () => {
       expect(getModelViolations('gemini-9-imaginary', { prompt: 'x', aspectRatio: '3:1', imageSize: '8K' })).toEqual([]);
+    });
+  });
+
+  describe('getModelViolations — 4.0 image parameters (spec 4.0 D34)', () => {
+    const NB3 = MODELS.GEMINI_NANO_BANANA_3;
+    const img = png('abc');
+    const kinds = (model: string, params: Parameters<typeof getModelViolations>[1]) =>
+      getModelViolations(model, params).map((v) => [v.kind, v.param]);
+
+    describe('Nano Banana 3 accepts what Google documents and the live probes showed', () => {
+      const accepted: Array<[string, Parameters<typeof getModelViolations>[1]]> = [
+        ['background TRANSPARENT', { prompt: 'x', background: 'TRANSPARENT' }],
+        ['background in lowercase (sent uppercase)', { prompt: 'x', background: 'opaque' }],
+        ['8K', { prompt: 'x', imageSize: '8K' }],
+        ['a pixel size, no aspect ratio', { prompt: 'x', imageSize: '1024x1536' }],
+        ['UPSCALE: images only, 4K', { task: 'UPSCALE', imageSize: '4K', inputImages: [img, img] }],
+        ['UPSCALE without imageSize (Google defaults to 2K)', { task: 'UPSCALE', inputImages: [img] }],
+        ['SVG_LAYERING', { prompt: 'x', task: 'SVG_LAYERING', aspectRatio: '3:4', imageSize: '2K' }],
+        ['thinkingLevel MEDIUM', { prompt: 'x', thinkingLevel: 'MEDIUM' }],
+        ['thinkingLevel high, lowercase', { prompt: 'x', thinkingLevel: 'high' }],
+        ['web and image search', { prompt: 'x', googleSearch: ['web', 'image'] }],
+        ['a PNG mask over the first input image', { prompt: 'x', inputImages: [img], mask: png('m') }],
+      ];
+      for (const [name, params] of accepted) {
+        it(name, () => expect(getModelViolations(NB3, params)).toEqual([]));
+      }
+    });
+
+    describe('Nano Banana 3 refuses (capability)', () => {
+      const refused: Array<[string, Parameters<typeof getModelViolations>[1], string]> = [
+        ['512 (live: "Image size 512 is not supported")', { prompt: 'x', imageSize: '512' }, 'imageSize'],
+        ['thinkingLevel LOW (live: refused)', { prompt: 'x', thinkingLevel: 'LOW' }, 'thinkingLevel'],
+        ['UPSCALE with a prompt (live: "doesn\'t accept text")', { prompt: 'x', task: 'UPSCALE', inputImages: [img] }, 'prompt'],
+        ['UPSCALE with aspectRatio (live)', { task: 'UPSCALE', aspectRatio: '1:1', inputImages: [img] }, 'aspectRatio'],
+        ['UPSCALE to 1K (live: 2K, 4K, 8K only)', { task: 'UPSCALE', imageSize: '1K', inputImages: [img] }, 'imageSize'],
+        ['UPSCALE with no images', { task: 'UPSCALE' }, 'inputImages'],
+        ['UPSCALE with 15 images (live: 1 to 14)', { task: 'UPSCALE', inputImages: Array(15).fill(img) }, 'inputImages'],
+        ['UPSCALE with search', { task: 'UPSCALE', inputImages: [img], googleSearch: ['web'] }, 'googleSearch'],
+        ['SVG_LAYERING with search', { prompt: 'x', task: 'SVG_LAYERING', googleSearch: ['image'] }, 'googleSearch'],
+        ['SVG_LAYERING in a chat (single turn only)', { prompt: 'x', task: 'SVG_LAYERING', chat: true }, 'task'],
+        ['a JPEG mask', { prompt: 'x', inputImages: [img], mask: { mimeType: 'image/jpeg', data: 'm' } }, 'mask.mimeType'],
+        ['an unknown background', { prompt: 'x', background: 'CLEAR' }, 'background'],
+      ];
+      for (const [name, params, param] of refused) {
+        it(name, () => expect(kinds(NB3, params)).toContainEqual(['capability', param]));
+      }
+    });
+
+    describe('the other cataloged models refuse the Nano Banana 3 features (live 2026-12-13)', () => {
+      const cases: Array<[string, string, Parameters<typeof getModelViolations>[1], string]> = [
+        [MODELS.GEMINI_NANO_BANANA_2_1, 'background', { prompt: 'x', background: 'TRANSPARENT' }, 'background'],
+        [MODELS.GEMINI_3_1_FLASH, 'UPSCALE', { task: 'UPSCALE', inputImages: [img] }, 'task'],
+        [MODELS.GEMINI_3_PRO, 'SVG_LAYERING', { prompt: 'x', task: 'SVG_LAYERING' }, 'task'],
+        [MODELS.GEMINI_3_PRO, 'a pixel size', { prompt: 'x', imageSize: '1024x1024' }, 'imageSize'],
+        [MODELS.GEMINI_NANO_BANANA_2_1, '8K', { prompt: 'x', imageSize: '8K' }, 'imageSize'],
+        [MODELS.GEMINI_NANO_BANANA_2_1, 'a mask', { prompt: 'x', inputImages: [img], mask: png('m') }, 'mask'],
+        [MODELS.GEMINI_3_1_FLASH, 'thinkingLevel MEDIUM (live: refused)', { prompt: 'x', thinkingLevel: 'MEDIUM' }, 'thinkingLevel'],
+        [MODELS.GEMINI_3_PRO, 'any thinkingLevel (none documented)', { prompt: 'x', thinkingLevel: 'HIGH' }, 'thinkingLevel'],
+        [MODELS.GEMINI_3_PRO, 'Image Search (web only)', { prompt: 'x', googleSearch: ['image'] }, 'googleSearch'],
+        [MODELS.GEMINI_3_1_FLASH_LITE, 'any search grounding', { prompt: 'x', googleSearch: ['web'] }, 'googleSearch'],
+      ];
+      for (const [model, name, params, param] of cases) {
+        it(`${model}: ${name}`, () => expect(kinds(model, params)).toContainEqual(['capability', param]));
+      }
+
+      it('and accept what they do support', () => {
+        expect(getModelViolations(MODELS.GEMINI_3_1_FLASH, { prompt: 'x', thinkingLevel: 'HIGH', googleSearch: ['web', 'image'] })).toEqual([]);
+        expect(getModelViolations(MODELS.GEMINI_3_PRO, { prompt: 'x', googleSearch: ['web'] })).toEqual([]);
+        expect(getModelViolations(MODELS.GEMINI_NANO_BANANA_2_1, { prompt: 'x', thinkingLevel: 'MEDIUM' })).toEqual([]);
+      });
+    });
+
+    describe('shape rules hold for every id, cataloged or not', () => {
+      const shapes: Array<[string, Parameters<typeof getModelViolations>[1], string]> = [
+        ['a pixel size with aspectRatio (live: Google rejects the pair)', { prompt: 'x', imageSize: '1024x1024', aspectRatio: '1:1' }, 'aspectRatio'],
+        ['a malformed pixel size', { prompt: 'x', imageSize: '1024X1024' }, 'imageSize'],
+        ['a mask with no image to edit', { prompt: 'x', mask: png('m') }, 'mask'],
+        ['an empty googleSearch', { prompt: 'x', googleSearch: [] }, 'googleSearch'],
+        ['a malformed search type', { prompt: 'x', googleSearch: ['Web Search'] }, 'googleSearch[0]'],
+        ['a malformed background', { prompt: 'x', background: 'see-through' }, 'background'],
+        ['no prompt without UPSCALE', { inputImages: [img] }, 'prompt'],
+      ];
+      for (const model of [NB3, 'gemini-9-imaginary']) {
+        for (const [name, params, param] of shapes) {
+          it(`${model}: ${name}`, () => expect(kinds(model, params)).toContainEqual(['shape', param]));
+        }
+      }
+
+      it('an unknown id gets shape checks only: UPSCALE without a prompt, 8K, any enum name', () => {
+        expect(getModelViolations('gemini-9-imaginary', { task: 'UPSCALE', imageSize: '8K', background: 'GLASS', thinkingLevel: 'XHIGH', googleSearch: ['news'] })).toEqual([]);
+      });
     });
   });
 

@@ -117,14 +117,15 @@ The package catalogs **current models only** — those Google has announced no s
 ### Image models
 
 <!-- generated:image-models -->
-| Model | Aspect ratios | `imageSize` | Input images |
-|---|---|---|---|
-| `gemini-nano-banana-2.1` (default) | all 14 | `1K`, `2K`, `4K` | up to 14 |
-| `gemini-3.1-flash-image` | all 14 | `512`, `1K`, `2K`, `4K` | up to 14 |
-| `gemini-3.1-flash-lite-image` | all 14 | `1K` | up to 14 |
-| `gemini-3-pro-image` | `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | `1K`, `2K`, `4K` | up to 14 |
+| Model | Aspect ratios | `imageSize` | Input images | `thinkingLevel` | `googleSearch` | `background`, `task`, `mask` |
+|---|---|---|---|---|---|---|
+| `gemini-nano-banana-3` | all 14 | `1K`, `2K`, `4K`, `8K`, or `'<width>x<height>'` | up to 14 | `MINIMAL`, `MEDIUM`, `HIGH` | `web`, `image` | background; task (`UPSCALE`, `SVG_LAYERING`); mask |
+| `gemini-nano-banana-2.1` (default) | all 14 | `1K`, `2K`, `4K` | up to 14 | `MINIMAL`, `MEDIUM`, `HIGH` | `web`, `image` | — |
+| `gemini-3.1-flash-image` | all 14 | `512`, `1K`, `2K`, `4K` | up to 14 | `MINIMAL`, `HIGH` | `web`, `image` | — |
+| `gemini-3.1-flash-lite-image` | all 14 | `1K` | up to 14 | `MINIMAL`, `HIGH` | — | — |
+| `gemini-3-pro-image` | `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | `1K`, `2K`, `4K` | up to 14 | — | `web` | — |
 
-All aspect ratios: `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`, `1:4`, `4:1`, `1:8`, `8:1`. All sizes: `512`, `1K`, `2K`, `4K` (uppercase K).
+All aspect ratios: `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`, `1:4`, `4:1`, `1:8`, `8:1`. All size tiers: `512`, `1K`, `2K`, `4K`, `8K` (uppercase K). Upscaling (Nano Banana 3) takes `2K`, `4K`, `8K`.
 <!-- /generated:image-models -->
 
 At the extreme ratios (`1:4`, `4:1`, `1:8`, `8:1`) Flash and Lite return the exact dimensions but often fill the frame with two or three repeated panels of the scene rather than one composition — model behaviour, seen in the live battery.

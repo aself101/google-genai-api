@@ -5,6 +5,11 @@
  * including Gemini image, video-understanding, and Gemini Omni video models.
  */
 
+import type { GroundingMetadata } from '@google/genai';
+
+/** The SDK's grounding type, as `GeminiCandidate.groundingMetadata` carries it. */
+export type { GroundingMetadata };
+
 // ==================== API CONFIGURATION TYPES ====================
 
 /**
@@ -55,6 +60,7 @@ export interface GoogleGenAIClientOptions {
  * Gemini model identifiers.
  */
 export type GeminiModel =
+  | 'gemini-nano-banana-3'
   | 'gemini-nano-banana-2.1'
   | 'gemini-3.1-flash-image'
   | 'gemini-3.1-flash-lite-image'
@@ -79,8 +85,14 @@ export type ImageModelId = GeminiImageModel | (string & {});
  * All supported models.
  */
 export interface Models {
-  /** Added in 3.0. */
+  /** Added in 4.0. Paid tier only. */
+  GEMINI_NANO_BANANA_3: GeminiModel;
+  /** Added in 3.0. The default image model. */
   GEMINI_NANO_BANANA_2_1: GeminiModel;
+  /**
+   * Google names `gemini-nano-banana-3` as its recommended replacement. No
+   * shutdown is announced, so it stays cataloged (spec 4.0 D38).
+   */
   GEMINI_3_1_FLASH: GeminiModel;
   GEMINI_3_1_FLASH_LITE: GeminiModel;
   GEMINI_3_PRO: GeminiModel;
@@ -111,9 +123,40 @@ export type AspectRatio =
 
 /**
  * Gemini image output sizes (`imageConfig.imageSize`). Uppercase K; `'512'` is
- * the 3.1 Flash half-K tier. Which sizes a model accepts is in its constraint.
+ * the 3.1 Flash half-K tier; `'8K'` is Nano Banana 3 only. Nano Banana 3 also
+ * takes exact pixel dimensions as `'<width>x<height>'` (e.g. `'1024x1024'`),
+ * which cannot be combined with `aspectRatio`. Which sizes a model accepts is
+ * in its constraint.
  */
-export type ImageSize = '512' | '1K' | '2K' | '4K' | (string & {});
+export type ImageSize = '512' | '1K' | '2K' | '4K' | '8K' | `${number}x${number}` | (string & {});
+
+/**
+ * `imageConfig.background` (Nano Banana 3). `TRANSPARENT` returns an RGBA PNG;
+ * `OPAQUE` forces an opaque image (JPEG unless the input was PNG); `AUTO`
+ * (Google's default) decides from the prompt and any input alpha channel.
+ */
+export type ImageBackground = 'AUTO' | 'TRANSPARENT' | 'OPAQUE';
+
+/**
+ * `imageConfig.task` (Nano Banana 3). Unset, the model decides from the prompt
+ * and inputs.
+ * - `UPSCALE`: upscale 1-14 input images to `imageSize` (`2K`, `4K`, `8K`;
+ *   default `2K`), one output per input, in order. No prompt, no aspectRatio.
+ * - `SVG_LAYERING`: a layered, editable SVG (`image/svg+xml`) plus a flattened
+ *   PNG preview. Single turn only; no search tools.
+ */
+export type ImageTask = 'UPSCALE' | 'SVG_LAYERING';
+
+/**
+ * `thinkingConfig.thinkingLevel` for image models. Per model: Nano Banana 3 and
+ * 2.1 take `MINIMAL`, `MEDIUM` (default), `HIGH`; 3.1 Flash and 3.1 Flash Lite
+ * take `MINIMAL` (default) and `HIGH`. `MINIMAL` lowers latency but does not
+ * turn thinking off. Thinking tokens are billed either way.
+ */
+export type ImageThinkingLevel = 'MINIMAL' | 'MEDIUM' | 'HIGH';
+
+/** Grounding with Google Search: `web` (text results) and/or `image` (Image Search). */
+export type SearchType = 'web' | 'image';
 
 // ==================== MODE TYPES ====================
 
@@ -161,8 +204,11 @@ export interface FileData {
  * Parameters for Gemini image generation.
  */
 export interface GeminiGenerateParams {
-  /** Generation or editing prompt */
-  prompt: string;
+  /**
+   * Generation or editing prompt. Required, except with `task: 'UPSCALE'`,
+   * which takes images only (Google rejects text with it).
+   */
+  prompt?: string;
   /** Input images for editing / reference (per-model limit: `MODEL_CONSTRAINTS[model].inputImagesMax`) */
   inputImages?: InlineData[];
   /**
@@ -177,7 +223,35 @@ export interface GeminiGenerateParams {
   model?: ImageModelId;
   /** Override auto-detection mode */
   mode?: GeminiMode;
+  /** `imageConfig.background` (Nano Banana 3); see `ImageBackground` */
+  background?: ImageBackground | (string & {});
+  /** `imageConfig.task` (Nano Banana 3); see `ImageTask` */
+  task?: ImageTask | (string & {});
+  /** `thinkingConfig.thinkingLevel`; see `ImageThinkingLevel`. Any case is accepted; sent uppercase */
+  thinkingLevel?: ImageThinkingLevel | (string & {});
+  /**
+   * Ground the image in Google Search results: `['web']`, `['image']` or both.
+   * The response's `candidates[0].groundingMetadata` lists the sources; Google
+   * requires showing a link to each source page when you display them, and
+   * Image Search cannot be used to search for people. Billed per search query.
+   */
+  googleSearch?: Array<SearchType | (string & {})>;
+  /**
+   * Hard mask edit (Nano Banana 3): a binary PNG the size of the first input
+   * image. White pixels (> 127) may change; black pixels are kept. The first
+   * entry of `inputImages` is sent as the base image; any others are references.
+   */
+  mask?: InlineData;
 }
+
+/** Options for `GoogleGenAIAPI.startChat`. */
+export interface GeminiChatOptions {
+  /** Model for every turn (default `DEFAULT_IMAGE_MODEL`); unknown ids pass through with a warning */
+  model?: ImageModelId;
+}
+
+/** One chat turn: `generateWithGemini`'s parameters without `model` and `mode`. */
+export type GeminiChatSendParams = Omit<GeminiGenerateParams, 'model' | 'mode'>;
 
 /**
  * Parameters for video understanding.
@@ -233,6 +307,8 @@ export interface GeminiResponse {
  * Gemini response candidate.
  */
 export interface GeminiCandidate {
+  /** Search sources and queries when `googleSearch` was used (the SDK's type) */
+  groundingMetadata?: GroundingMetadata;
   /** Content object */
   content?: {
     /** Parts array */
@@ -246,6 +322,8 @@ export interface GeminiCandidate {
  * Gemini response part.
  */
 export interface GeminiResponsePart {
+  /** Opaque signature the model needs back in a later turn; `GeminiImageChat` keeps it */
+  thoughtSignature?: string;
   /** True for an interim "thinking" part (e.g. gemini-3-pro-image's draft images), not final output */
   thought?: boolean;
   /** Text content */
@@ -335,6 +413,20 @@ export interface ModelConstraint {
   };
   /** Maximum input images (Gemini) */
   inputImagesMax?: number;
+  /** `background` values accepted; absent: the model does not take it */
+  backgrounds?: ImageBackground[];
+  /** `task` values accepted; absent: the model does not take it */
+  tasks?: ImageTask[];
+  /** `imageSize` values accepted with `task: 'UPSCALE'` */
+  upscaleImageSizes?: ImageSize[];
+  /** Accepts `'<width>x<height>'` pixel sizes */
+  customImageSize?: boolean;
+  /** `thinkingLevel` values accepted; absent: not documented for the model, so not accepted */
+  thinkingLevels?: ImageThinkingLevel[];
+  /** Google Search grounding types accepted; absent: no grounding */
+  searchTypes?: SearchType[];
+  /** Accepts `mask` (hard mask editing) */
+  maskEditing?: boolean;
   /** Supported generation modes */
   supportedModes?: GeminiMode[];
   /** Feature flags */
@@ -413,8 +505,8 @@ export interface ParsedTimeOffsets {
  * Parameters for model validation.
  */
 export interface ModelValidationParams {
-  /** Generation prompt */
-  prompt: string;
+  /** Generation prompt (required unless `task` is `UPSCALE`) */
+  prompt?: string;
   /** Aspect ratio */
   aspectRatio?: string;
   /** Output image size (`'512'`, `'1K'`, `'2K'`, `'4K'`) */
@@ -423,6 +515,13 @@ export interface ModelValidationParams {
   numberOfImages?: number;
   /** Input images (Gemini) */
   inputImages?: InlineData[];
+  background?: string;
+  task?: string;
+  thinkingLevel?: string;
+  googleSearch?: string[];
+  mask?: InlineData;
+  /** Set by `GeminiImageChat`: the request is a turn of a chat */
+  chat?: boolean;
 }
 
 /**

@@ -2,19 +2,23 @@
  * Google GenAI API Wrapper
  *
  * Provides a unified interface for Google GenAI models:
- * - Gemini image models: text-to-image, image-to-image, semantic masking
+ * - Gemini image models: text-to-image, image-to-image, semantic masking,
+ *   and on Nano Banana 3 transparency, upscaling, layered SVG and mask editing
+ * - Multi-turn image editing (`startChat`)
  *
  * All generated images include SynthID watermarking.
  */
 
 import { GoogleGenAI } from '@google/genai';
-import type { GenerateContentConfig, ImageConfig } from '@google/genai';
+import type { Chat, Content, GenerateContentConfig, ImageConfig, Part, ThinkingConfig, Tool } from '@google/genai';
 import winston from 'winston';
 import { API_VERSION, redactApiKey, DEFAULT_IMAGE_MODEL, MODEL_CONSTRAINTS, detectGeminiMode, getModelViolations, isKnownImageModel } from './config.js';
 import { ValidationError, toPublicError, errorMessage } from './errors.js';
 import { noOutputReason } from './no-output.js';
 import type {
   ExtractGeminiPartsOptions,
+  GeminiChatOptions,
+  GeminiChatSendParams,
   GeminiMode,
   GoogleGenAIClientOptions,
   GeminiPart,
@@ -24,9 +28,73 @@ import type {
 } from './types/index.js';
 
 /**
- * Content type for Gemini API - can be string or parts array.
+ * What one request sends: the user turn (a bare string for text-to-image, as
+ * 1.x-3.x sent it, or parts) and the generation config.
  */
-type GeminiContents = string | Array<{ text: string } | { inlineData: InlineData }>;
+interface BuiltRequest {
+  message: string | Part[];
+  config: GenerateContentConfig;
+}
+
+/**
+ * The user turn. Text first, then the input images in order. With a mask, the
+ * first input image is tagged BASE_IMAGE and the mask follows the images,
+ * tagged MASK (spec 4.0 D34). Upscaling sends images only.
+ */
+function buildMessage(params: GeminiGenerateParams): string | Part[] {
+  const inputImages = params.inputImages ?? [];
+  if (inputImages.length === 0 && !params.mask && params.prompt !== undefined) return params.prompt;
+  const parts: Part[] = [];
+  if (params.prompt !== undefined) parts.push({ text: params.prompt });
+  inputImages.forEach((image: InlineData, i) => {
+    parts.push(params.mask && i === 0
+      ? { inlineData: image, imageMetadata: { referenceType: 'BASE_IMAGE' as NonNullable<Part['imageMetadata']>['referenceType'] } }
+      : { inlineData: image });
+  });
+  if (params.mask) {
+    parts.push({ inlineData: params.mask, imageMetadata: { referenceType: 'MASK' as NonNullable<Part['imageMetadata']>['referenceType'] } });
+  }
+  return parts;
+}
+
+/**
+ * The generation config. Each setting is sent only if the caller set it:
+ * omitted values are the model's defaults. Image settings go in `imageConfig`,
+ * the one place the SDK's serializer reads them (1.x sent a top-level
+ * `aspectRatio`, which was silently dropped; spec §1.4).
+ */
+function buildConfig(params: GeminiGenerateParams): GenerateContentConfig {
+  const task = params.task?.toUpperCase();
+  const imageConfig: ImageConfig = {};
+  if (params.aspectRatio !== undefined) imageConfig.aspectRatio = params.aspectRatio;
+  if (params.imageSize !== undefined) imageConfig.imageSize = params.imageSize;
+  if (params.background !== undefined) imageConfig.background = params.background.toUpperCase() as ImageConfig['background'];
+  if (task !== undefined) imageConfig.task = task as ImageConfig['task'];
+  // Google's upscaling example asks for IMAGE only; everything else keeps the
+  // TEXT+IMAGE every earlier release sent.
+  const config: GenerateContentConfig = { responseModalities: task === 'UPSCALE' ? ['IMAGE'] : ['TEXT', 'IMAGE'] };
+  if (Object.keys(imageConfig).length > 0) config.imageConfig = imageConfig;
+  if (params.thinkingLevel !== undefined) {
+    config.thinkingConfig = { thinkingLevel: params.thinkingLevel.toUpperCase() as ThinkingConfig['thinkingLevel'] };
+  }
+  if (params.googleSearch !== undefined) {
+    // 'web' → searchTypes.webSearch, 'image' → searchTypes.imageSearch. A type
+    // Google adds later maps the same way (spec D3).
+    const searchTypes: Record<string, object> = {};
+    for (const type of params.googleSearch) searchTypes[`${type}Search`] = {};
+    config.tools = [{ googleSearch: { searchTypes } } as Tool];
+  }
+  return config;
+}
+
+function buildRequest(params: GeminiGenerateParams): BuiltRequest {
+  return { message: buildMessage(params), config: buildConfig(params) };
+}
+
+/** Count of final (non-thought) images in a response. */
+function finalImageCount(response: GeminiResponse): number {
+  return (response.candidates?.[0]?.content?.parts ?? []).filter((p) => p.inlineData && !p.thought).length;
+}
 
 /**
  * Google GenAI API wrapper class.
@@ -100,34 +168,10 @@ export class GoogleGenAIAPI {
   }
 
   /**
-   * Build contents parameter for Gemini API.
-   * For text-to-image: returns simple string
-   * For image-to-image/masking: returns array of parts [{ text }, { inlineData }]
-   *
-   * @private
-   * @param prompt - Generation prompt
-   * @param inputImages - Array of inlineData objects { mimeType, data }
-   * @returns Contents parameter for Gemini API
-   */
-  private _buildGeminiContents(prompt: string, inputImages: InlineData[] = []): GeminiContents {
-    if (inputImages.length === 0) {
-      // Text-to-image: simple string
-      return prompt;
-    }
-
-    // Image-to-image or semantic masking: parts array
-    const parts: Array<{ text: string } | { inlineData: InlineData }> = [{ text: prompt }];
-
-    for (const imageData of inputImages) {
-      parts.push({ inlineData: imageData });
-    }
-
-    return parts;
-  }
-
-  /**
    * Generate image with Gemini models.
-   * Supports text-to-image, image-to-image, and semantic masking.
+   * Supports text-to-image, image-to-image, and semantic masking; on Nano
+   * Banana 3 also transparent output, upscaling, layered SVG, mask editing,
+   * layer decomposition and segmentation (the last two are prompts; see README).
    *
    * Mode is automatically detected:
    * - No input images: Text-to-image
@@ -139,7 +183,9 @@ export class GoogleGenAIAPI {
    * sent with a one-time warning (spec D3).
    *
    * @param params - Generation parameters
-   * @returns Response object with parts array
+   * @returns The response. A request can return several images (layers,
+   *   cutouts, one per upscaled input, an SVG plus its PNG preview); read them
+   *   all with {@link extractGeminiParts}.
    * @throws ValidationError if parameters are rejected (before any API call)
    * @throws Error if generation fails
    *
@@ -150,73 +196,103 @@ export class GoogleGenAIAPI {
    *   aspectRatio: '16:9'
    * });
    *
-   * // Image-to-image editing
-   * const inputImage = await imageToInlineData('./photo.jpg');
-   * const response = await api.generateWithGemini({
-   *   prompt: 'Make it sunset',
-   *   inputImages: [inputImage]
+   * // Transparent sticker (Nano Banana 3)
+   * const sticker = await api.generateWithGemini({
+   *   prompt: 'A brass compass icon',
+   *   model: 'gemini-nano-banana-3',
+   *   background: 'TRANSPARENT'
    * });
    *
-   * // Using Gemini 3 Pro
-   * const response = await api.generateWithGemini({
-   *   prompt: 'A futuristic cityscape',
-   *   model: 'gemini-3-pro-image'
+   * // Upscale to 4K (Nano Banana 3; images only, no prompt)
+   * const big = await api.generateWithGemini({
+   *   model: 'gemini-nano-banana-3',
+   *   task: 'UPSCALE',
+   *   imageSize: '4K',
+   *   inputImages: [await imageToInlineData('./small.jpg')]
    * });
    */
   async generateWithGemini(params: GeminiGenerateParams): Promise<GeminiResponse> {
     this._verifyApiKey();
 
-    const { prompt, inputImages = [], aspectRatio, imageSize, model = DEFAULT_IMAGE_MODEL, mode } = params;
+    const { inputImages = [], aspectRatio, imageSize, model = DEFAULT_IMAGE_MODEL, mode } = params;
 
     // Validate before the try below, so a ValidationError reaches the caller
     // intact rather than through production error handling (spec D5).
-    this._checkParams(model, { prompt, aspectRatio, imageSize, inputImages });
+    this._checkParams(model, { ...params, inputImages });
 
     // Detect or use provided mode. The image count was already validated above,
     // whether or not the caller supplied `mode` (1.x skipped the check then).
     const detectedMode: GeminiMode = mode || detectGeminiMode(inputImages);
 
     this.logger.info(
-      `Generating with ${model} (mode: ${detectedMode}, aspectRatio: ${aspectRatio ?? 'model default'}, imageSize: ${imageSize ?? 'model default'})`
+      `Generating with ${model} (mode: ${detectedMode}, aspectRatio: ${aspectRatio ?? 'model default'}, imageSize: ${imageSize ?? 'model default'}` +
+        `${params.task ? `, task: ${params.task}` : ''}${params.background ? `, background: ${params.background}` : ''})`
     );
-    this.logger.debug(`Prompt: "${prompt}"`);
-    this.logger.debug(`Input images: ${inputImages.length}`);
+    this.logger.debug(`Prompt: "${params.prompt ?? '(none)'}"`);
+    this.logger.debug(`Input images: ${inputImages.length}${params.mask ? ' + mask' : ''}`);
 
     try {
-      // Build contents parameter
-      const contents = this._buildGeminiContents(prompt, inputImages);
-
-      this.logger.debug(
-        `Contents type: ${typeof contents === 'string' ? 'string' : 'parts array'}`
-      );
-
-      // Image settings go in `imageConfig` — the SDK's serializer reads them
-      // there and nowhere else. 1.x sent a top-level `aspectRatio`, which the
-      // SDK silently dropped (spec §1.4). Each key is sent only if the caller
-      // set it: an omitted ratio means model-chosen framing, as 1.x delivered.
-      const imageConfig: ImageConfig = {};
-      if (aspectRatio !== undefined) imageConfig.aspectRatio = aspectRatio;
-      if (imageSize !== undefined) imageConfig.imageSize = imageSize;
-      const config: GenerateContentConfig = { responseModalities: ['TEXT', 'IMAGE'] };
-      if (Object.keys(imageConfig).length > 0) config.imageConfig = imageConfig;
-
-      const response = (await this.client.models.generateContent({ model, contents, config })) as GeminiResponse;
-
-      const candidate = response.candidates?.[0];
-      const parts = candidate?.content?.parts ?? [];
-      const images = parts.filter((p) => p.inlineData && !p.thought).length;
-      if (images === 0) {
-        // Not an error: the caller gets the response and can inspect it (1.x
-        // returned it too). A safety or recitation stop lands here.
-        this.logger.warn(`${model} returned no image (${noOutputReason(response)})`);
-      } else {
-        this.logger.info(`Gemini generation successful (parts: ${parts.length}, images: ${images})`);
-      }
-
+      const { message, config } = buildRequest(params);
+      const response = (await this.client.models.generateContent({ model, contents: message, config })) as GeminiResponse;
+      this._logOutcome(model, response);
       return response;
     } catch (error) {
       this.logger.error(`Gemini generation failed: ${errorMessage(error)}`);
       throw toPublicError(error, { surface: 'image' });
+    }
+  }
+
+  /**
+   * Start a multi-turn image conversation: each {@link GeminiImageChat.send}
+   * sees the earlier turns, so "now make it blue" edits the last image without
+   * sending it again. Runs on `generateContent` with the history kept in this
+   * process, including the thought signatures the model needs back (spec 4.0
+   * D36); nothing is stored by Google.
+   *
+   * @param options - `model` for every turn (default `DEFAULT_IMAGE_MODEL`)
+   * @example
+   * const chat = api.startChat({ model: 'gemini-nano-banana-3' });
+   * await chat.send({ prompt: 'A watercolor fox', aspectRatio: '1:1' });
+   * const edited = await chat.send({ prompt: 'Give the fox a red scarf' });
+   */
+  startChat(options: GeminiChatOptions = {}): GeminiImageChat {
+    this._verifyApiKey();
+    const model = options.model ?? DEFAULT_IMAGE_MODEL;
+    // Config is passed per message (the SDK uses a message's config in place
+    // of the chat's, not merged with it), so the chat itself carries none.
+    const chat = this.client.chats.create({ model });
+    return new GeminiImageChat(this, chat, model);
+  }
+
+  /**
+   * One chat turn, for {@link GeminiImageChat}. Same validation and errors as
+   * {@link generateWithGemini}, with the chat-only rules (`chat: true`).
+   * @internal
+   */
+  async _sendChatTurn(chat: Chat, model: string, params: GeminiChatSendParams): Promise<GeminiResponse> {
+    const inputImages = params.inputImages ?? [];
+    this._checkParams(model, { ...params, inputImages, chat: true });
+    this.logger.info(`Chat turn with ${model} (input images: ${inputImages.length}${params.task ? `, task: ${params.task}` : ''})`);
+    try {
+      const { message, config } = buildRequest(params);
+      const response = (await chat.sendMessage({ message, config })) as GeminiResponse;
+      this._logOutcome(model, response);
+      return response;
+    } catch (error) {
+      this.logger.error(`Gemini chat turn failed: ${errorMessage(error)}`);
+      throw toPublicError(error, { surface: 'image' });
+    }
+  }
+
+  private _logOutcome(model: string, response: GeminiResponse): void {
+    const images = finalImageCount(response);
+    const parts = response.candidates?.[0]?.content?.parts?.length ?? 0;
+    if (images === 0) {
+      // Not an error: the caller gets the response and can inspect it (1.x
+      // returned it too). A safety or recitation stop lands here.
+      this.logger.warn(`${model} returned no image (${noOutputReason(response)})`);
+    } else {
+      this.logger.info(`Gemini generation successful (parts: ${parts}, images: ${images})`);
     }
   }
 
@@ -226,7 +302,7 @@ export class GoogleGenAIAPI {
    * `capabilityValidation`.
    * @private
    */
-  private _checkParams(model: string, params: Parameters<typeof getModelViolations>[1]): void {
+  private _checkParams(model: string, params: GeminiGenerateParams & { chat?: boolean }): void {
     // "Known" here means a cataloged IMAGE model (isKnownImageModel), not any key
     // of MODEL_CONSTRAINTS, which also holds the video-understanding model
     // (consumer-validate run #8: gemini-3.8-flash passed silently as an image model).
@@ -256,6 +332,41 @@ export class GoogleGenAIAPI {
    */
   setLogLevel(level: string): void {
     this.logger.level = level.toLowerCase();
+  }
+}
+
+/**
+ * A multi-turn image conversation, from {@link GoogleGenAIAPI.startChat}.
+ * Turns run one at a time, in the order sent.
+ */
+export class GeminiImageChat {
+  /** The model every turn uses. */
+  readonly model: string;
+
+  /** @internal Use {@link GoogleGenAIAPI.startChat}. */
+  constructor(
+    private readonly api: GoogleGenAIAPI,
+    private readonly chat: Chat,
+    model: string
+  ) {
+    this.model = model;
+  }
+
+  /**
+   * Send the next turn. Takes the parameters of `generateWithGemini` except
+   * `model` and `mode`; earlier turns, their images included, are context.
+   * `task: 'SVG_LAYERING'` is refused (Google: single turn only). To upscale,
+   * pass the images in `inputImages`.
+   * @throws ValidationError before any network call; Error if the turn fails
+   *   (a failed turn is not added to the history)
+   */
+  send(params: GeminiChatSendParams): Promise<GeminiResponse> {
+    return this.api._sendChatTurn(this.chat, this.model, params);
+  }
+
+  /** The conversation so far: user turns and model turns, as Google receives them. */
+  getHistory(): Content[] {
+    return this.chat.getHistory();
   }
 }
 

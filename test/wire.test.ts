@@ -20,7 +20,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { GoogleGenAIAPI } from '../src/api.js';
+import { GoogleGenAIAPI, extractGeminiParts } from '../src/api.js';
 import { GoogleGenAIOmniAPI } from '../src/omni-api.js';
 import { GoogleGenAIVideoAPI } from '../src/video-api.js';
 import { DEFAULT_IMAGE_MODEL, MODELS, OMNI_MODELS, OMNI_TIMEOUTS } from '../src/config.js';
@@ -176,6 +176,129 @@ describe('image request on the wire', () => {
     vi.stubEnv('GOOGLE_CLOUD_LOCATION', 'us-central1');
     await api().generateWithGemini({ prompt: 'x' });
     expect(only().url.host).toBe(GEMINI_HOST);
+  });
+});
+
+describe('4.0 image parameters on the wire (spec 4.0 D34)', () => {
+  const NB3 = MODELS.GEMINI_NANO_BANANA_3;
+  const img = (data: string) => ({ mimeType: 'image/png', data });
+
+  it('background and thinkingLevel: sent uppercase, in imageConfig and thinkingConfig', async () => {
+    await api().generateWithGemini({ prompt: 'x', model: NB3, background: 'transparent', thinkingLevel: 'high' });
+    const { generationConfig } = only().body;
+    expect(generationConfig.imageConfig).toEqual({ background: 'TRANSPARENT' });
+    expect(generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' });
+    expect(generationConfig.responseModalities).toEqual(['TEXT', 'IMAGE']);
+  });
+
+  it('UPSCALE: images only (no text part), IMAGE modality, task and size in imageConfig', async () => {
+    await api().generateWithGemini({ model: NB3, task: 'UPSCALE', imageSize: '4K', inputImages: [img('a'), img('b')] });
+    const { body } = only();
+    expect(body.contents[0].parts).toEqual([{ inlineData: img('a') }, { inlineData: img('b') }]);
+    expect(body.generationConfig.responseModalities).toEqual(['IMAGE']);
+    expect(body.generationConfig.imageConfig).toEqual({ task: 'UPSCALE', imageSize: '4K' });
+  });
+
+  it('SVG_LAYERING and a pixel size reach imageConfig as given', async () => {
+    await api().generateWithGemini({ prompt: 'poster', model: NB3, task: 'SVG_LAYERING', imageSize: '1536x2048' });
+    expect(only().body.generationConfig.imageConfig).toEqual({ task: 'SVG_LAYERING', imageSize: '1536x2048' });
+  });
+
+  it("googleSearch → tools[0].googleSearch.searchTypes: 'web' → webSearch, 'image' → imageSearch", async () => {
+    await api().generateWithGemini({ prompt: 'x', model: NB3, googleSearch: ['web', 'image'] });
+    expect(only().body.tools).toEqual([{ googleSearch: { searchTypes: { webSearch: {}, imageSearch: {} } } }]);
+  });
+
+  it('mask: the first image is tagged BASE_IMAGE, the mask follows the images tagged MASK, other images untagged', async () => {
+    await api().generateWithGemini({ prompt: 'swap the mug', model: NB3, inputImages: [img('base'), img('ref')], mask: img('mask') });
+    expect(only().body.contents[0].parts).toEqual([
+      { text: 'swap the mug' },
+      { inlineData: img('base'), imageMetadata: { referenceType: 'BASE_IMAGE' } },
+      { inlineData: img('ref') },
+      { inlineData: img('mask'), imageMetadata: { referenceType: 'MASK' } },
+    ]);
+  });
+
+  it('none of the new parameters set → the 3.0 request, unchanged', async () => {
+    await api().generateWithGemini({ prompt: 'x', aspectRatio: '1:1' });
+    const { body } = only();
+    expect(body.contents[0].parts).toEqual([{ text: 'x' }]);
+    expect(body.generationConfig).toEqual({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } });
+    expect(body.tools).toBeUndefined();
+  });
+
+  it('a refused combination never reaches the network', async () => {
+    await expect(api().generateWithGemini({ prompt: 'x', model: NB3, task: 'UPSCALE', inputImages: [img('a')] })).rejects.toThrow('Omit prompt');
+    await expect(api().generateWithGemini({ prompt: 'x', model: NB3, imageSize: '1024x1024', aspectRatio: '1:1' })).rejects.toThrow('aspectRatio cannot be combined');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('several output images (layers, cutouts, SVG + preview) all come back from extractGeminiParts, thoughts skipped', async () => {
+    nextResponse = respondJson(200, {
+      candidates: [{ content: { role: 'model', parts: [
+        { inlineData: { mimeType: 'image/png', data: 'draft' }, thought: true },
+        { inlineData: { mimeType: 'image/svg+xml', data: 'PHN2Zz4=' }, thoughtSignature: 'sig' },
+        { inlineData: { mimeType: 'image/png', data: 'cHJldmlldw==' } },
+      ] }, finishReason: 'STOP' }],
+    });
+    const response = await api().generateWithGemini({ prompt: 'x', model: NB3, task: 'SVG_LAYERING' });
+    expect(extractGeminiParts(response).map((p) => p.mimeType)).toEqual(['image/svg+xml', 'image/png']);
+  });
+});
+
+describe('image chat on the wire (spec 4.0 D36)', () => {
+  const turn = (data: string, signature: string) => ({
+    candidates: [{ content: { role: 'model', parts: [
+      { text: 'here', thoughtSignature: signature },
+      { inlineData: { mimeType: 'image/png', data }, thoughtSignature: `${signature}-img` },
+    ] }, finishReason: 'STOP' }],
+  });
+
+  it('turn 2 sends turn 1 back, model parts and thought signatures intact, and its own config', async () => {
+    const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
+    nextResponse = respondJson(200, turn('first', 'S1'));
+    await chat.send({ prompt: 'a fox', aspectRatio: '1:1' });
+    nextResponse = respondJson(200, turn('second', 'S2'));
+    await chat.send({ prompt: 'add a scarf', thinkingLevel: 'HIGH' });
+
+    expect(calls).toHaveLength(2);
+    const second = calls[1].body;
+    expect(calls[1].url.pathname).toBe('/v1beta/models/gemini-nano-banana-3:generateContent');
+    expect(second.contents).toEqual([
+      { role: 'user', parts: [{ text: 'a fox' }] },
+      { role: 'model', parts: [
+        { text: 'here', thoughtSignature: 'S1' },
+        { inlineData: { mimeType: 'image/png', data: 'first' }, thoughtSignature: 'S1-img' },
+      ] },
+      { role: 'user', parts: [{ text: 'add a scarf' }] },
+    ]);
+    // Per-turn config: turn 1's aspect ratio is not carried into turn 2.
+    expect(second.generationConfig).toEqual({ responseModalities: ['TEXT', 'IMAGE'], thinkingConfig: { thinkingLevel: 'HIGH' } });
+    expect(chat.getHistory()).toHaveLength(4);
+  });
+
+  it('a failed turn is not kept: the next turn does not resend it', async () => {
+    const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
+    nextResponse = respondJson(200, turn('first', 'S1'));
+    await chat.send({ prompt: 'a fox' });
+    nextResponse = respondJson(400, { error: { code: 400, message: 'bad', status: 'INVALID_ARGUMENT' } });
+    await expect(chat.send({ prompt: 'rejected turn' })).rejects.toThrow();
+    nextResponse = respondJson(200, turn('third', 'S3'));
+    await chat.send({ prompt: 'try again' });
+    const texts = calls[2].body.contents.map((c: { parts: Array<{ text?: string }> }) => c.parts[0].text);
+    expect(texts).toEqual(['a fox', 'here', 'try again']);
+  });
+
+  it('SVG_LAYERING in a chat is refused before the network (Google: single turn only)', async () => {
+    const chat = api().startChat({ model: MODELS.GEMINI_NANO_BANANA_3 });
+    await expect(chat.send({ prompt: 'poster', task: 'SVG_LAYERING' })).rejects.toThrow('single-turn only');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('default chat model is the default image model', async () => {
+    nextResponse = respondJson(200, turn('a', 'S'));
+    await api().startChat().send({ prompt: 'x' });
+    expect(only().url.pathname).toBe(`/v1beta/models/${DEFAULT_IMAGE_MODEL}:generateContent`);
   });
 });
 

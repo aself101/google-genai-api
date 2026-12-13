@@ -99,31 +99,25 @@ describe('GoogleGenAIAPI Class', () => {
     });
   });
 
-  describe('_buildGeminiContents', () => {
-    it('should return simple string for text-to-image (no input images)', () => {
-      const result = api._buildGeminiContents('A beautiful landscape', []);
-      expect(result).toBe('A beautiful landscape');
-      expect(typeof result).toBe('string');
+  describe('the user turn sent to the SDK (contents)', () => {
+    const ok: GeminiResponse = { candidates: [{ content: { parts: [] } }] };
+    const contents = () => mockClient.models.generateContent.mock.calls.at(-1)?.[0].contents;
+
+    it('text-to-image: a bare string', async () => {
+      mockClient.models.generateContent.mockResolvedValue(ok);
+      await api.generateWithGemini({ prompt: 'A beautiful landscape' });
+      expect(contents()).toBe('A beautiful landscape');
     });
 
-    it('should return parts array for image-to-image (with input images)', () => {
-      const inputImages: InlineData[] = [{ mimeType: 'image/png', data: 'base64data...' }];
-      const result = api._buildGeminiContents('Edit this image', inputImages);
-
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toHaveLength(2);
-      expect((result as Array<{ text: string } | { inlineData: InlineData }>)[0]).toEqual({ text: 'Edit this image' });
-      expect((result as Array<{ text: string } | { inlineData: InlineData }>)[1]).toEqual({
-        inlineData: { mimeType: 'image/png', data: 'base64data...' },
-      });
-    });
-
-    it('should handle multiple input images in parts array', () => {
-      const inputImages: InlineData[] = [{ mimeType: 'image/png', data: 'base64data1' }];
-      const result = api._buildGeminiContents('Combine these', inputImages);
-
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toHaveLength(2);
+    it('with input images: text first, then the images in order', async () => {
+      mockClient.models.generateContent.mockResolvedValue(ok);
+      const inputImages: InlineData[] = [{ mimeType: 'image/png', data: 'one' }, { mimeType: 'image/jpeg', data: 'two' }];
+      await api.generateWithGemini({ prompt: 'Combine these', inputImages });
+      expect(contents()).toEqual([
+        { text: 'Combine these' },
+        { inlineData: { mimeType: 'image/png', data: 'one' } },
+        { inlineData: { mimeType: 'image/jpeg', data: 'two' } },
+      ]);
     });
   });
 
